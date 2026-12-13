@@ -1,5 +1,5 @@
 import { useLayoutEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { File, FolderOpen, Sparkles, ListChecks } from "lucide-react";
+import { Package, File, FolderOpen, Sparkles, ListChecks } from "lucide-react";
 import { useProjectFiles } from "@/features/agents/ProjectFiles";
 
 export function promptTrigger(text: string) {
@@ -13,7 +13,12 @@ export function promptTrigger(text: string) {
 export interface SuggestionKeys {
   handle: (key: string) => boolean;
 }
+export interface PluginSuggestion {
+  label: string;
+  run: () => void;
+}
 interface Props {
+  plugins: PluginSuggestion[];
   ref: Ref<SuggestionKeys>;
   kind: "@" | "/";
   query: string;
@@ -23,7 +28,16 @@ interface Props {
   plan?: () => void;
 }
 
-export function PromptSuggestions({ ref, kind, query, project, choose, attach, plan }: Props) {
+export function PromptSuggestions({
+  plugins,
+  ref,
+  kind,
+  query,
+  project,
+  choose,
+  attach,
+  plan,
+}: Props) {
   const skills = kind === "/";
   const { paths, loading, error } = useProjectFiles(project);
   const [cursor, move] = useState(0);
@@ -41,6 +55,16 @@ export function PromptSuggestions({ ref, kind, query, project, choose, attach, p
   const items = search ? [] : [browse];
   if (skills && plan && "plan new idea".includes(search))
     items.push({ label: "Plan New Idea", icon: ListChecks, run: plan });
+  if (skills) {
+    const matches = plugins.filter((option) => option.label.toLowerCase().includes(search));
+    const exact = (label: string) => label === "/" + search || label.endsWith(":" + search);
+    matches.sort(
+      (a, b) => Number(exact(b.label.toLowerCase())) - Number(exact(a.label.toLowerCase())),
+    );
+    for (const option of matches.slice(0, 10 - items.length)) {
+      items.push({ ...option, icon: Package });
+    }
+  }
   for (const path of paths) {
     if (skills && !/(^|\/)SKILL\.md$/.test(path)) continue;
     if (!path.toLowerCase().includes(search)) continue;

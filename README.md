@@ -29,7 +29,7 @@ The composer and conversation resize with the window. Choose **Settings → Chat
 
 - In a [conversation](docs/conversation.png), open [Files](docs/files.png) with Cmd-G or [Changes](docs/approval.png) with Cmd-E. Cmd-Option-B toggles the panel and Cmd-T opens the panel picker. Drag the divider to resize the panel or double-click to reset it. The plus button also opens **Chat info**. Escape closes the panel.
 - Cmd-K opens the [command palette](docs/search.png). Cmd-P searches files, Cmd-Option-P searches chats and Cmd-Shift-P searches actions. In the palette, Cmd-[ and Cmd-] switch filters. Select a file to add its path to the current draft. Tex builds the list locally on demand, skips ignored paths, symlinks, common credential names and build directories, and stops at 20,000 entries or 512 KiB of paths. For files outside the list, use the plus button in the composer.
-- [Customize](docs/customize.png) lists available coding agents, gateway models, project skills and project rules. Attaching a skill adds a request to follow its `SKILL.md` to the draft. You can review the prompt before sending.
+- [Customize](docs/customize.png) lists available coding agents, gateway models, project skills, project rules and installed plugins. Attaching a skill adds a request to follow its `SKILL.md` to the draft. You can review the prompt before sending.
 - Cmd-comma opens searchable [Settings](docs/settings.png). Chat width, sidebar density, contrast, code wrapping, token counts and Cmd-Enter sending preferences persist in the encrypted local database. Drafts and CLI model overrides last for the current session.
 - Cmd-N creates a chat, Cmd-O opens a project, Cmd-B toggles the sidebar, Cmd-I focuses the composer and Cmd-/ opens the model picker. Cmd-F searches the current chat or diff, or focuses search in Settings, Customize or Files.
 - Hold Control and press Tab to cycle through recent chats. Release Control to open the selection or press Escape to cancel. Cmd-[ and Cmd-] go back and forward. Cmd-1 through Cmd-9 open chats in sidebar order.
@@ -46,12 +46,24 @@ The Inbox reads local state. Only the selected row gets a preview, with up to 30
 
 ### Pull requests
 
-Open [Pull Requests](docs/pull-requests.png) with Cmd-Shift-R. Tex suggests the GitHub.com origin from the selected project's local Git configuration. Choose a folder or enter `owner/repository`, then select **Load pull requests**. Tex uses your signed-in [GitHub CLI](https://cli.github.com/manual/gh_api) for read-only requests. It does not require an agent subscription to browse PRs.
+Open [Pull Requests](docs/pull-requests.png) with Cmd-Shift-R. Tex suggests the GitHub.com origin from the selected project's local Git configuration. Choose a folder or enter `owner/repository`, then select **Load pull requests**. Tex uses your signed-in [GitHub CLI](https://cli.github.com/manual/gh_api) for GitHub requests. Browsing requires no agent subscription and makes no changes on GitHub.
 
 - **All PRs** shows the selected repository. **My PRs** filters to PRs you authored. Cmd-F searches loaded titles, numbers, authors, branches and linked chat titles locally. **Show more** fetches the next 40 PRs. Use Up, Down, Home and End to navigate.
 - **Needs attention** groups open PRs with conflicts, requested changes, missing reviews or unfinished or failing checks. **Ready** means no such blocker was reported. Confirm the current merge requirements on GitHub.
 - Browse changes, [reviews and inline threads](docs/pull-reviews.png), checks, commits and activity. Click a file to collapse its diff. Tex pages through files 30 at a time, showing up to 2,000 lines per patch. It shows up to 50 reviews, 50 conversation comments, 50 threads with 10 comments each, 100 checks and 100 commits. Use **GitHub** to open the full PR in your browser.
-- Right-click a PR to copy its URL. **Add to Chat** inserts just the link into the current draft. You decide whether to send it. PR browsing data stays in memory while the view is open. Tex does not store the GitHub CLI token or post reviews, comments or merges.
+- Right-click a PR to copy its URL. **Add to Chat** inserts just the link into the current draft. You decide whether to send it. Use the same action on an inline thread to add its discussion link.
+- Hover a line in a text diff and select **+** to add a comment to that revision. Cmd-Enter saves the draft. Use [Review pull request](docs/submit-review.png) to choose **Comment**, **Approve** or **Request changes** and add a summary. You can comment on your own PR. Use **Discard review** to clear the draft after confirmation.
+- **Submit** opens a confirmation with the repository, PR number, decision, full commit SHA and comment locations. **Confirm and send** posts the review. Tex checks the open PR and head again before posting and pins the review to that commit. If the head changes between GitHub requests, the review can land on the earlier commit. If the outcome is unclear, check GitHub before retrying.
+- Review drafts stay in memory by repository, PR number and head SHA until discarded, submitted or the window reloads or closes. Each review can include up to 50 single-line comments on the old or new side. Tex leaves merging to GitHub and stores no GitHub CLI token.
+
+### Plugins
+
+1. Open **Customize → Plugins**. For [poteto’s pstack](https://github.com/cursor/plugins/tree/main/pstack), use **Install poteto’s pstack** or type `/add-plugin pstack` in chat. For another plugin, choose **Add folder** or enter a public GitHub repository or folder URL.
+2. Choose **Add for Myself** for all projects on this Mac or **Add to Project** for the current folder. Click **Install**. GitHub imports use a temporary checkout and record the revision. Tex keeps an encrypted snapshot. To update it, remove the copy and install again.
+3. Click a component name to read its instructions. Use **Add to Chat** to attach a skill, command or rule. Type `/poteto-mode` and press Tab to attach it, or send `/pstack:poteto-mode Review this change` directly. Only select instructions you trust. Sending includes the selected text in the prompt to your CLI or gateway. An agent must ask before Tex shares another linked Markdown file.
+4. Use `/setup-pstack` to choose the pstack roles and models offered in Tex. Check **Subagents** to adjust the team for one turn. Tex sends the selected worker instructions in the launch brief you approve. The pstack worker gets its bundled worker guide and mode instructions. Setup leaves your Cursor settings alone.
+
+Tex recognizes Cursor, Claude and root plugin manifests, Markdown skills, commands, agent templates and rules. Selection is explicit, including for rules. These are instruction files. Tex does not start plugin hooks, MCP servers, automation jobs, scripts or cloud workers. The underlying CLI can still use its own tools and settings. Some pstack workflows require additional tools or parallel worktrees. Tex runs up to four selected roles sequentially, once each per turn. Disabling or removing a plugin prevents new uses and leaves the source, active runs and existing history unchanged.
 
 ### Subagents
 
@@ -94,7 +106,7 @@ Each gateway task stays bound to one connection and model. Tex never retries aga
 
 ## Data and permissions
 
-- Tex has no application analytics, sync service, remote fonts or remote message images. Local history includes paths, conversations, session IDs, tool records, pending file contents, diffs and gateway metadata. SQLCipher encrypts the database in `~/Library/Application Support/dev.binbandit.tex/`. A random 256-bit key lives in the login Keychain under `dev.binbandit.tex.history`. Gateway keys live separately under `dev.binbandit.tex.gateway`. Without the history key, existing history cannot be opened. Tex does not reset it automatically.
+- Tex has no application analytics, sync service, remote fonts or remote message images. Local history includes paths, conversations, session IDs, tool records, pending file contents, diffs, installed plugin documents, saved roles and gateway metadata. SQLCipher encrypts the database in `~/Library/Application Support/dev.binbandit.tex/`. A random 256-bit key lives in the login Keychain under `dev.binbandit.tex.history`. Gateway keys live separately under `dev.binbandit.tex.gateway`. Without the history key, existing history cannot be opened. Tex does not reset it automatically.
 - Drafts and CLI defaults are in memory. **Delete task** removes that task's Tex history and review data. Archive only hides the task. Deleting a task does not undo files, erase backups, or remove CLI or provider records. Project files remain ordinary files on disk. macOS, CLIs, gateways and upstream providers have their own storage and retention behavior.
 - Direct mode sends your prompt, any attached paths and up to 64,000 bytes of recent user and assistant messages from the same task. It does not automatically upload the workspace. During a turn it sends tool results to the same endpoint. Tools are limited to 32 calls per turn. Reads, lists and searches require approval. **Auto-approve edits** permits direct writes and edits. **Read only** excludes edits and shell. Denying a file or shell tool disables remaining tools for that gateway invocation. Subagent handoffs have their own decisions.
 - Direct file tools reject path traversal, symlinks and common credential names. This is a name filter, not a secret scanner. **Shell runs unsandboxed as your user** and always requires approval in direct mode. It can access files outside the project or the network. Check the command and what it could print before approving.
@@ -108,6 +120,11 @@ bun run test
 bun run build
 ```
 
-Tests use temporary workspaces, local CLI fixtures, encrypted test databases and loopback HTTP fixtures. They require no API keys or paid turns.
+Tests use temporary workspaces, local CLI fixtures, encrypted test databases and loopback HTTP fixtures. They require no API keys or paid turns. Two opt-in tests use a local pstack checkout. A third test fetches the public GitHub plugin.
+
+```sh
+TEX_PSTACK_FIXTURE=/absolute/path/to/cursor/plugins/pstack cargo test --manifest-path src-tauri/Cargo.toml --bin tex-agents pstack -- --ignored
+cargo test --manifest-path src-tauri/Cargo.toml --bin tex-agents imports_public_github_plugin -- --ignored
+```
 
 For the desktop regression suite, run `bunx playwright install chromium webkit`. Run `bun run test:ui` for Chromium and `bun run test:ui --webkit` for WebKit. Set `CHROMIUM_EXECUTABLE` to reuse an existing Chromium executable. See [implementation references](docs/reference.md) and the [Spice source pin](vendor/spice/README.md).

@@ -20,7 +20,15 @@ import {
   Square,
   X,
 } from "lucide-react";
-import type { Agent, Gateway, Prompt, Task } from "@/edges/agents";
+import type {
+  Agent,
+  Gateway,
+  Prompt,
+  Task,
+  Plugin,
+  PluginComponent,
+  Subagent,
+} from "@/edges/agents";
 import { agentStore } from "@/features/agents/store";
 import { WorkspacePanel, WorkspaceRail, type ToolTab } from "@/features/agents/WorkspacePanel";
 import { FindBar } from "@/features/agents/FindBar";
@@ -51,7 +59,7 @@ const PullRequests = lazy(() => import("@/features/agents/PullRequests"));
 const Subagents = lazy(() => import("@/features/agents/Subagents"));
 const Inbox = lazy(() => import("@/features/agents/Inbox"));
 type Menu = "actions" | "agents" | "permissions" | "projects" | "branch" | "/" | "@";
-type Draft = Pick<Prompt, "text" | "files" | "team">;
+type Draft = Pick<Prompt, "text" | "files" | "team" | "plugins">;
 type Place = { id: string; root: string };
 const empty = { id: "", root: "" };
 const permissions = { ask: "Ask before running", edits: "Auto-approve edits", read: "Read only" };
@@ -76,6 +84,7 @@ export function App() {
     branch,
     agents,
     gateways,
+    plugins = [],
     preferences = {},
   } = useStoreValue(actions.value);
   const failure = useStoreValue(actions.failure);
@@ -93,6 +102,9 @@ export function App() {
   const [pending, setPending] = useState(false);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [teamOpen, setTeamOpen] = useState(false);
+  const [pluginSetup, setup] = useState<Plugin>();
+  const [pluginSource, showPlugins] = useState<string>();
+  const [roleDraft, editRoles] = useState<Subagent[]>();
   const [panel, setPanel] = useState<Panel | null>(null);
   const [renaming, setRenaming] = useState<Task>();
   const [editing, setEditing] = useState<Gateway | null>(null);
@@ -120,7 +132,17 @@ export function App() {
   const direct = choice.agent === "gateway";
   const gateway = gateways.find((g) => g.id === choice.gateway);
   const connected = !!gateway && gateway.models.includes(choice.model);
-  const access = mode === "chat" ? "read" : permission;
+  const available = plugins.filter((p) => p.enabled && (!p.root || p.root === root));
+  const commands = available.flatMap((plugin) =>
+    plugin.components
+      .filter((c) => c.kind === "command" || c.kind === "skill")
+      .map((component) => ({ plugin, component })),
+  );
+  const attachedPlugins = draft.plugins ?? [];
+  const readOnly = attachedPlugins.some((s) =>
+    available.find((p) => p.id === s.id)?.components.some((c) => s.path === c.path && c.readOnly),
+  );
+  const access = mode === "chat" || readOnly ? "read" : permission;
   const head = id ? branch : projectBranch;
   const setDraft = (part: Partial<Draft>, key = draftKey) =>
     setDrafts((prev) => ({ ...prev, [key]: { ...draft, ...part } }));
@@ -184,7 +206,7 @@ export function App() {
     const path = await actions.folder();
     if (path) {
       setProjects((prev) => [path, ...prev.filter((p) => p !== path)]);
-      if (!draftKey && (draft.text || draft.team?.length)) {
+      if (!draftKey && (draft.text || draft.team?.length || draft.plugins?.length)) {
         setDrafts((prev) => {
           const migrated = { ...prev, [path]: draft };
           delete migrated[""];
@@ -198,6 +220,87 @@ export function App() {
   const suggestions = useRef<SuggestionKeys>(null);
   const trigger = menu === "@" || menu === "/" ? promptTrigger(draft.text) : undefined;
   const promptText = trigger?.prefix ?? draft.text;
+  function pluginManager() {
+    setDraft({ text: promptText });
+    showPlugins("");
+    setPage("customize");
+    setMenu(null);
+  }
+  function pluginRole(p: Plugin, c: PluginComponent): Subagent {
+    const saved = p.team.find((r) => r.plugin?.path === c.path);
+    return (
+      saved ?? {
+        ...choice,
+        plugin: { id: p.id, path: c.path },
+        name: c.name,
+        instructions: "",
+        permission: "read",
+      }
+    );
+  }
+  function setupPlugin(plugin: Plugin) {
+    actions.failure.set("");
+    setMenu(null);
+    setup(plugin);
+    editRoles(
+      plugin.team.length
+        ? plugin.team
+        : plugin.components
+            .filter((c) => c.kind === "agent")
+            .slice(0, 4)
+            .map((c) => pluginRole(plugin, c)),
+    );
+    setTeamOpen(true);
+  }
+  function useComponent(p: Plugin, c: PluginComponent, text = promptText) {
+    if (task?.archived || pending) return;
+    actions.failure.set("");
+    setMenu(null);
+    if (p.name === "pstack" && c.name === "setup-pstack") {
+      setDraft({ text });
+      setupPlugin(p);
+      return;
+    }
+    if (c.kind === "agent") {
+      const roles = draft.team ?? [];
+      if (roles.length >= 4) {
+        actions.failure.set("Use up to four roles per turn.");
+        return;
+      }
+      editRoles([...roles, pluginRole(p, c)]);
+      setTeamOpen(true);
+      return;
+    }
+    const next = withComponent(p, c, text);
+    if (next) {
+      setDraft(next);
+      focusComposer();
+    }
+  }
+  function withComponent(p: Plugin, c: PluginComponent, text: string): Draft | undefined {
+    const refs = attachedPlugins.filter((s) => s.id !== p.id || s.path !== c.path);
+    if (refs.length >= 6) {
+      actions.failure.set("Choose up to six plugin components.");
+      return;
+    }
+    return {
+      ...draft,
+      text,
+      plugins: [...refs, { id: p.id, path: c.path }],
+      team: draft.team ?? (p.team.length ? p.team : undefined),
+    };
+  }
+  function unpin(index: number) {
+    const item = attachedPlugins[index];
+    const plugins = attachedPlugins.filter((_, i) => i !== index);
+    const team = draft.team?.filter(
+      (r) => !r.plugin || r.plugin.id !== item?.id || plugins.some((s) => s.id === r.plugin?.id),
+    );
+    setDraft({
+      plugins: plugins.length ? plugins : undefined,
+      team: team?.length ? team : undefined,
+    });
+  }
   function plan() {
     setMenu(null);
     setMode("chat");
@@ -248,7 +351,46 @@ export function App() {
     setMenu(null);
   }
   async function submit() {
-    if (!draft.text.trim() || pending || busy) return;
+    if ((!draft.text.trim() && !attachedPlugins.length) || pending || busy) return;
+    let outgoing = draft;
+    let turnPermission = access;
+    const slash = /^\s*\/([^\s]+)(?:\s+|$)/.exec(draft.text);
+    if (slash) {
+      const args = draft.text.slice(slash[0].length);
+      if (slash[1] === "add-plugin") {
+        setDraft({ text: "" });
+        showPlugins(args.trim());
+        setPage("customize");
+        setMenu(null);
+        return;
+      }
+      const matches = commands.filter(
+        ({ plugin, component }) =>
+          slash[1] === component.name || slash[1] === plugin.name + ":" + component.name,
+      );
+      const hit = matches[0];
+      if (!hit && slash[1]?.includes(":")) {
+        actions.failure.set(
+          "This plugin command is unavailable. Check the name and project in Customize.",
+        );
+        return;
+      }
+      if (matches.length > 1) {
+        actions.failure.set("Choose a plugin using /plugin:skill.");
+        return;
+      }
+      if (hit) {
+        const { plugin, component } = hit;
+        if (!args || (plugin.name === "pstack" && component.name === "setup-pstack")) {
+          useComponent(plugin, component, args);
+          return;
+        }
+        const next = withComponent(plugin, component, args);
+        if (!next) return;
+        outgoing = next;
+        if (component.readOnly) turnPermission = "read";
+      }
+    }
     setMenu(null);
     if (direct ? !connected : !agents.some((a) => a.agent === choice.agent && a.path)) {
       show("Settings");
@@ -259,12 +401,13 @@ export function App() {
       const path = root || (await choose());
       if (!path) return;
       const sent = await actions.send({
-        ...draft,
+        ...outgoing,
+        text: outgoing.text.trim() ? outgoing.text : "Run the selected plugin workflow.",
         id,
         root: path,
         ...choice,
         mode,
-        permission: access,
+        permission: turnPermission,
       });
       if (sent) {
         setDrafts((prev) => {
@@ -386,7 +529,13 @@ export function App() {
       if (!(e.target instanceof Element && e.target.closest(".menu"))) setMenu(null);
     };
     function onKey(e: KeyboardEvent) {
-      if (teamOpen || e.defaultPrevented || e.isComposing) return;
+      if (
+        teamOpen ||
+        e.defaultPrevented ||
+        e.isComposing ||
+        document.querySelector(".review-popover")
+      )
+        return;
       const key = shortcut(e);
       if (recent) return;
       if (e.key === "Tab" && e.ctrlKey && (!panel || panel === "Search")) {
@@ -470,7 +619,9 @@ export function App() {
           }
         } else {
           const field = document.querySelector<HTMLInputElement>(
-            page === "customize" ? ".custom-search input" : ".file-search input",
+            page === "customize"
+              ? ".custom-search input, .plugins .action-search input"
+              : ".file-search input",
           );
           field?.focus();
           field?.select();
@@ -560,7 +711,7 @@ export function App() {
               <button
                 type="button"
                 key={p}
-                disabled={mode === "chat"}
+                disabled={mode === "chat" || readOnly}
                 className={"model-option" + (access === p ? " selected" : "")}
                 onClick={() => {
                   permit(p);
@@ -571,7 +722,11 @@ export function App() {
               </button>
             ))}
             <div className="usage">
-              {mode === "chat" ? "Chat uses read-only mode. " : ""}
+              {mode === "chat"
+                ? "Chat uses read-only mode. "
+                : readOnly
+                  ? "An attached plugin requires read-only mode. "
+                  : ""}
               {direct
                 ? "Reads and unsandboxed shell commands need approval. The gateway receives tool output."
                 : "Your coding CLI enforces its own rules and may send project context to its provider."}
@@ -635,6 +790,7 @@ export function App() {
           page={page}
           attention={sections.attention.length + sections.failed.length}
           setPage={(next) => {
+            showPlugins(undefined);
             setPage(next);
             setMenu(null);
           }}
@@ -684,6 +840,9 @@ export function App() {
       {page === "customize" && (
         <Suspense fallback={<main className="main-canvas" aria-busy />}>
           <Customize
+            useComponent={(p, c) => useComponent(p, c, draft.text)}
+            setupPlugin={setupPlugin}
+            pluginSource={pluginSource}
             show={show}
             root={root}
             choose={async () => {
@@ -843,15 +1002,34 @@ export function App() {
               ) : (
                 <form
                   className={
-                    "composer-box" + (id && !draft.text && !draft.files.length ? " compact" : "")
+                    "composer-box" +
+                    (id && !draft.text && !draft.files.length && !attachedPlugins.length
+                      ? " compact"
+                      : "")
                   }
                   onSubmit={(e) => {
                     e.preventDefault();
                     void submit();
                   }}
                 >
-                  {draft.files.length > 0 && (
+                  {(draft.files.length > 0 || attachedPlugins.length > 0) && (
                     <div className="attachments">
+                      {attachedPlugins.map((s, index) => {
+                        const p = available.find((p) => p.id === s.id);
+                        const c = p?.components.find((c) => c.path === s.path);
+                        return (
+                          <button
+                            type="button"
+                            className="mode-chip"
+                            title={s.path}
+                            key={s.id + s.path}
+                            onClick={() => unpin(index)}
+                          >
+                            {p && c ? "/" + p.name + ":" + c.name : "Unavailable plugin"}
+                            <X size={11} />
+                          </button>
+                        );
+                      })}
                       {draft.files.map((file) => (
                         <button
                           type="button"
@@ -868,6 +1046,13 @@ export function App() {
                   )}
                   {trigger && (
                     <PromptSuggestions
+                      plugins={[
+                        { label: "/add-plugin", run: pluginManager },
+                        ...commands.map(({ plugin, component }) => ({
+                          label: "/" + plugin.name + ":" + component.name,
+                          run: () => useComponent(plugin, component),
+                        })),
+                      ]}
                       ref={suggestions}
                       kind={trigger.kind}
                       query={trigger.query}
@@ -985,7 +1170,11 @@ export function App() {
                           type="submit"
                           className="submit-btn"
                           aria-label="Send prompt"
-                          disabled={pending || !draft.text.trim() || (direct && !connected)}
+                          disabled={
+                            pending ||
+                            (!draft.text.trim() && !attachedPlugins.length) ||
+                            (direct && !connected)
+                          }
                         >
                           <ArrowUp size={16} />
                         </button>
@@ -1040,10 +1229,25 @@ export function App() {
             agents={agents}
             gateways={gateways}
             parent={choice}
-            readOnly={access === "read"}
-            initial={draft.team ?? []}
-            close={() => setTeamOpen(false)}
-            apply={(team) => {
+            plugins={available}
+            preset={pluginSetup}
+            errorMessage={pluginSetup ? failure : undefined}
+            readOnly={!pluginSetup && access === "read"}
+            initial={roleDraft ?? draft.team ?? []}
+            close={() => {
+              setTeamOpen(false);
+              setup(undefined);
+              editRoles(undefined);
+            }}
+            apply={async (team) => {
+              if (pluginSetup) {
+                if ((await actions.updatePlugin(pluginSetup.id, { team })) === undefined) return;
+                setup(undefined);
+                editRoles(undefined);
+                setTeamOpen(false);
+                return;
+              }
+              editRoles(undefined);
               setDraft({ team: team.length ? team : undefined });
               setTeamOpen(false);
               focusComposer();

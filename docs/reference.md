@@ -30,6 +30,14 @@ The [Inbox](inbox.png) groups work across projects. Select an item to preview th
 
 The pull request view uses the signed-in GitHub CLI. The [changes view](pull-requests.png) shows old and new line numbers alongside the patch. [Review threads](pull-reviews.png) collect comments on individual changes.
 
+The [review popover](submit-review.png) collects a decision, summary and pending inline comments. Before posting, Tex checks the destination and head commit. Drafts stay in the window and are keyed by repository, pull request and revision.
+
+## Plugin documents
+
+Tex checks for `.cursor-plugin/plugin.json`, `.claude-plugin/plugin.json` and `plugin.json` in that order. It reads the root skill, standard component directories and explicit manifest paths. The installer saves a snapshot of the documents in the encrypted database. A project installation is scoped to the selected folder on this Mac.
+
+The [pstack test fixture](https://github.com/cursor/plugins/tree/67f6abcbeaa4b549c30f7fd7074424b3f747dcab/pstack) contains 60 skills and two roles. Tests cover virtual paths, setup and the worker brief using a simulated CLI.
+
 ## Previews
 
 The [new chat](new-chat.png), [conversation](conversation.png), [file browser](files.png), [approval with file review](approval.png), [settings](settings.png) and [project skills](customize.png) previews use local fixture data. Native macOS title bar buttons appear only in the app.

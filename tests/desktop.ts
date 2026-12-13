@@ -4,6 +4,7 @@ import { chromium, webkit } from "playwright";
 import { preview } from "vite";
 import { verifyScaling, verifyTeam } from "./team";
 import { verifyInbox } from "./inbox";
+import { verifyPlugins } from "./plugins";
 import { verifyPulls } from "./pulls";
 
 const browser = process.argv.includes("--webkit")
@@ -23,6 +24,7 @@ try {
     type Frame = { id: number; ch: string; p: Record<string, unknown> };
     let port: Port;
     const gateways: { id: string; models: unknown; portkey: unknown; url: unknown }[] = [];
+    const plugins: Record<string, unknown>[] = [];
     const tasks: Record<string, unknown>[] = [];
     let handoff: "start" | "return" | null = null;
     const preferences: Record<string, unknown> = {};
@@ -51,6 +53,7 @@ try {
                   preview: null,
                   preferences,
                   gateways,
+                  plugins,
                   tasks,
                   detail: p.id
                     ? {
@@ -98,6 +101,42 @@ try {
                   agents: [{ agent: "codex", path: "/test/codex" }],
                 });
                 break;
+              case "installPlugin":
+                document.body.dataset.install = JSON.stringify(p);
+                value = "plugin";
+                plugins.push({
+                  ...p,
+                  id: value,
+                  name: "pstack",
+                  version: "0.15.51",
+                  description: "A collection of coding workflows for agents.",
+                  revision: "67f6abcbeaa4b549c30f7fd7074424b3f747dcab",
+                  enabled: true,
+                  team: [],
+                  unsupported: ["Automations"],
+                  components: ["poteto-mode", "setup-pstack", "review", "poteto-agent"].map(
+                    (name) => ({
+                      name,
+                      kind: name === "poteto-agent" ? "agent" : "skill",
+                      description: "Apply the chosen workflow to this task.",
+                      path:
+                        name === "poteto-agent"
+                          ? "agents/poteto-agent.md"
+                          : "skills/" + name + "/SKILL.md",
+                      readOnly: name === "review",
+                    }),
+                  ),
+                });
+                break;
+              case "previewPlugin":
+                value = "Only for local inspection";
+                break;
+              case "removePlugin":
+                plugins.splice(0);
+                break;
+              case "updatePlugin":
+                Object.assign(plugins[0]!, p);
+                break;
               case "projectFiles":
                 value = {
                   paths: [
@@ -130,7 +169,7 @@ try {
                 port.onmessage([{ k: "event", ch: "spice-rpc:agents:e:changed", p: { id: p.id } }]);
                 break;
               case "send":
-                if (p.team) handoff = "start";
+                if (p.team && !p.plugins) handoff = "start";
                 value = p.id || "turn";
                 if (p.id)
                   tasks.splice(
@@ -153,7 +192,13 @@ try {
                 throw new Error("Unexpected call " + ch);
             }
             port.onmessage([{ k: "reply", id, ok: true, v: { ok: true, value } }]);
-            if (action === "configure" || action === "send" || action === "setPreference")
+            // The composer must see saved roles even before an update notification arrives.
+            if (
+              action === "removePlugin" ||
+              action === "configure" ||
+              action === "send" ||
+              action === "setPreference"
+            )
               port.onmessage([{ k: "event", ch: "spice-rpc:agents:e:changed", p: { id: "" } }]);
           }
         },
@@ -393,6 +438,7 @@ try {
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
   await verifyScaling(page, true);
   await verifyTeam(page);
+  await verifyPlugins(page);
   assert.deepEqual(errors, []);
   console.log(
     "Verified navigation, shortcuts, menus, Find, settings, context and read-only gateway routing.",

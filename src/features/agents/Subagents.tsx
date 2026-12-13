@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { Globe, Laptop, Network, Plus, ShieldCheck, X } from "lucide-react";
 import { names, type Choice } from "@/features/agents/ModelPicker";
 import { gatewayName } from "@/features/agents/GatewayForm";
-import type { Snapshot, Subagent } from "@/edges/agents";
+import type { Snapshot, Subagent, Plugin } from "@/edges/agents";
 import "@/app/team.css";
 
 interface Props extends Pick<Snapshot, "agents" | "gateways"> {
   parent: Choice;
+  preset?: Plugin;
+  plugins: Plugin[];
+  errorMessage?: string;
   readOnly: boolean;
   initial: Subagent[];
   apply: (team: Subagent[]) => void;
@@ -31,6 +34,9 @@ function validate(roles: Subagent[]) {
 export default function Subagents({
   agents,
   gateways,
+  plugins,
+  preset,
+  errorMessage,
   parent,
   readOnly,
   initial,
@@ -71,10 +77,22 @@ export default function Subagents({
       : team.some((role) => indexOf(role) === -1)
         ? "Choose an available provider for each role"
         : validate(team);
-  function add() {
+  const roles = (preset ? [preset] : plugins).flatMap((p) =>
+    p.components.filter((c) => c.kind === "agent").map((c) => ({ p, c })),
+  );
+  function add(template?: (typeof roles)[number]) {
     const route = routes[0];
     if (!route || team.length >= 4) return;
-    setTeam([...team, { ...route, name: "", permission: "read", instructions: "" }]);
+    setTeam([
+      ...team,
+      {
+        ...route,
+        name: template?.c.name ?? "",
+        permission: "read",
+        instructions: "",
+        ...(template && { plugin: { id: template.p.id, path: template.c.path } }),
+      },
+    ]);
     requestAnimationFrame(() =>
       dialog.current?.querySelectorAll<HTMLInputElement>(".role-name-input")[team.length]?.focus(),
     );
@@ -85,7 +103,7 @@ export default function Subagents({
         <div className="dialog-header-left">
           <Network size={16} />
           <h2 className="dialog-title" id="team-title">
-            Subagents
+            {preset ? preset.name + " defaults" : "Subagents"}
           </h2>
           <span className="dialog-count-pill">{team.length} / 4 roles</span>
         </div>
@@ -97,7 +115,15 @@ export default function Subagents({
         <div className="policy-parent">
           <span className="agent-dot" />
           <span>
-            <strong>{label(parent)}</strong> can use these roles this turn.
+            {preset ? (
+              <>
+                Choose the agents offered when you use <strong>{preset.name}</strong> in Tex.
+              </>
+            ) : (
+              <>
+                <strong>{label(parent)}</strong> can use these roles this turn.
+              </>
+            )}
           </span>
         </div>
         <span className="policy-tag">{readOnly ? "Read-only · " : ""}This Mac</span>
@@ -106,6 +132,10 @@ export default function Subagents({
         {team.map((role, index) => {
           const gateway = gateways.find((g) => g.id === role.gateway);
           const current = indexOf(role);
+          const template = roles.find(
+            ({ p, c }) => p.id === role.plugin?.id && c.path === role.plugin.path,
+          );
+          const restricted = readOnly || template?.c.readOnly;
           return (
             <div className="role-card" key={index}>
               <div className="role-row-top">
@@ -150,6 +180,11 @@ export default function Subagents({
                   <X size={14} />
                 </button>
               </div>
+              {role.plugin && (
+                <span className="role-route-label">
+                  {template ? template.p.name + " / " + template.c.name : "Plugin unavailable"}
+                </span>
+              )}
               <div className="role-row-mid">
                 <div className="role-route-label">
                   {role.agent === "gateway" ? (
@@ -172,13 +207,13 @@ export default function Subagents({
                 </div>
                 <div className="perm-segment" role="group" aria-label="Permissions">
                   {(["read", "ask"] as const).map((permission) => {
-                    const active = (readOnly ? "read" : role.permission) === permission;
+                    const active = (restricted ? "read" : role.permission) === permission;
                     return (
                       <button
                         type="button"
                         key={permission}
                         className={"perm-btn" + (active ? " active" : "")}
-                        disabled={permission === "ask" && readOnly}
+                        disabled={permission === "ask" && restricted}
                         aria-pressed={active}
                         onClick={() => change(index, { permission })}
                       >
@@ -201,16 +236,41 @@ export default function Subagents({
           );
         })}
         <div className="add-role-row">
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={!routes.length || team.length >= 4}
-            onClick={add}
-          >
-            <Plus size={13} /> Add role
-          </button>
+          {!preset && (
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={!routes.length || team.length >= 4}
+              onClick={() => add()}
+            >
+              <Plus size={13} /> Add role
+            </button>
+          )}
+          {!!roles.length && (
+            <select
+              className="role-select"
+              aria-label="Add plugin role"
+              value=""
+              disabled={team.length >= 4 || !routes.length}
+              onChange={(e) => {
+                const t = roles[Number(e.target.value)];
+                if (t) add(t);
+              }}
+            >
+              <option value="" disabled>
+                Add plugin role
+              </option>
+              {roles.map(({ p, c }, i) => (
+                <option value={i} key={p.id + c.path}>
+                  {p.name} · {c.name}
+                </option>
+              ))}
+            </select>
+          )}
           <span className="add-role-hint" aria-live="polite">
-            {error ?? (team.length === 4 ? "Maximum of 4 roles reached" : "Up to 4 roles per turn")}
+            {errorMessage ||
+              error ||
+              (team.length === 4 ? "Maximum of 4 roles reached" : "Up to 4 roles per turn")}
           </span>
         </div>
       </div>
@@ -237,7 +297,7 @@ export default function Subagents({
               )
             }
           >
-            Apply
+            {preset ? "Save defaults" : "Apply"}
           </button>
         </div>
       </div>
