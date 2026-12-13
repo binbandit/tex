@@ -1,0 +1,42 @@
+[package]
+name = "tex-agents"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow = "1"
+security-framework = "3"
+security-framework-sys = "2"
+zeroize = "1"
+getrandom = "0.4"
+ignore = "0.4"
+rustix = { version = "1", features = ["fs"] }
+tex-protocol = { path = "crates/protocol" }
+tex-codex = { path = "crates/codex" }
+tex-claude = { path = "crates/claude" }
+tex-acp = { path = "crates/acp" }
+tex-provider = { path = "crates/provider" }
+tex-tools = { path = "crates/tools" }
+tex-gateway = { path = "crates/gateway" }
+rusqlite = { version = "0.41", features = ["bundled-sqlcipher"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+similar = "2"
+spice-edge = { path = "../vendor/spice/crates/spice-edge" }
+spice-edge-tauri = { path = "../vendor/spice/crates/spice-edge-tauri" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tokio = { version = "1", features = ["macros", "process", "rt-multi-thread", "sync", "time", "net", "io-util"] }
+tokio-util = "0.7"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[workspace]
+members = ["crates/*"]
+resolver = "3"
