@@ -9,10 +9,10 @@
         "@fontsource/inter": "^5.3.2",
         "@tauri-apps/api": "^2.13.0",
         "@tauri-apps/plugin-dialog": "^2.9.0",
-        "@usespice/core": "file:vendor/spice/packages/usespice-core-0.1.3-tex.440f99b.tgz",
-        "@usespice/react": "file:vendor/spice/packages/usespice-react-0.1.3-tex.440f99b.tgz",
-        "@usespice/rpc": "file:vendor/spice/packages/usespice-rpc-0.1.3-tex.440f99b.tgz",
-        "@usespice/transport-tauri": "file:vendor/spice/packages/usespice-transport-tauri-0.1.3-tex.440f99b.tgz",
+        "@usespice/core": "0.2.0",
+        "@usespice/react": "0.2.0",
+        "@usespice/rpc": "0.2.0",
+        "@usespice/transport-tauri": "0.2.0",
         "lucide-react": "^1.91.0",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
@@ -32,12 +32,6 @@
         "vite": "^8.4.2",
       },
     },
-  },
-  "overrides": {
-    "@usespice/core": "file:vendor/spice/packages/usespice-core-0.1.3-tex.440f99b.tgz",
-    "@usespice/rpc": "file:vendor/spice/packages/usespice-rpc-0.1.3-tex.440f99b.tgz",
-    "@usespice/scheduling": "file:vendor/spice/packages/usespice-scheduling-0.1.3-tex.440f99b.tgz",
-    "@usespice/transport-frames": "file:vendor/spice/packages/usespice-transport-frames-0.1.3-tex.440f99b.tgz",
   },
   "packages": {
     "@fontsource/geist-mono": ["@fontsource/geist-mono@5.3.1", "", {}, "sha512-Zln23k+Zpo++dJfjTYZ0rJ9fBmWoNBP2b2F60kkeViwTzx1J0EmpEvSMpP4IBrpxJvNTnp3AVCCjgZA4hffS5g=="],
@@ -250,17 +244,17 @@
 
     "@ungap/structured-clone": ["@ungap/structured-clone@1.4.0", "", {}, "sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ=="],
 
-    "@usespice/core": ["@usespice/core@vendor/spice/packages/usespice-core-0.1.3-tex.440f99b.tgz", { "dependencies": { "@usespice/scheduling": "0.1.3-tex.440f99b" } }, "sha512-hoC1Rq0F3/KuQoATUoVAiAdVFo0rVePSk2UYWqRUa7mWghV/LTq+CQhNtcgmlxKPVK4odNvCS64qzt8iosDnjA=="],
+    "@usespice/core": ["@usespice/core@0.2.0", "", { "dependencies": { "@usespice/scheduling": "0.2.0" } }, "sha512-ugF827P8+y1cmmOyrML9FEsFQWI0AoJCJMjTJCpxe1WMgfDILB6uiS6Cj0zssMIWn1e+YZlyWvTmL+ftTuMx0w=="],
 
-    "@usespice/react": ["@usespice/react@vendor/spice/packages/usespice-react-0.1.3-tex.440f99b.tgz", { "dependencies": { "@usespice/core": "0.1.3-tex.440f99b" }, "peerDependencies": { "react": "^19.2.0" } }, "sha512-A9HVc7A8nMM69T/RPvIVUurO9K9Rp5h2bd+1OOwG2iiCUuTH95RwJnLBKtxvJBmEKSEAl5uaW0TzwQkPeC903A=="],
+    "@usespice/react": ["@usespice/react@0.2.0", "", { "dependencies": { "@usespice/core": "0.2.0" }, "peerDependencies": { "react": "^19.2.0" } }, "sha512-Uj1Iz3UeFW6JE/CPtE8eV0RfExLwPFJ9KFx1eV4ZGWnWSD3oCiW7t89I2XX2Kh1RLRBwGk1E5N57+rfW5tv/OQ=="],
 
-    "@usespice/rpc": ["@usespice/rpc@vendor/spice/packages/usespice-rpc-0.1.3-tex.440f99b.tgz", { "dependencies": { "@standard-schema/spec": "^1.1.0" } }, "sha512-W8k2TQ4Bhcl/wth/OGRkUrEstJzgCFpXL731kzC93u/vbWr/XIeiANrvYdcUwEfxl0ma5i6vN73EnFDCAgVCNg=="],
+    "@usespice/rpc": ["@usespice/rpc@0.2.0", "", { "dependencies": { "@standard-schema/spec": "^1.1.0" } }, "sha512-wMfkL5y775liVnDOwFngVhdc5eoK8vaDM/8JoknjWDPakI1MbBDYmOe7oVW0ZYMRIFEH8Hyq7b4XABful5v4Pg=="],
 
-    "@usespice/scheduling": ["@usespice/scheduling@vendor/spice/packages/usespice-scheduling-0.1.3-tex.440f99b.tgz", {}, "sha512-49/Khmb7KgN9GapSvPEh16iHMhUdhFOMIWIP8NGYTZG6JrX0CUoca3cE+3kyUgYvGkcqhPcpdYdCadsios0ewA=="],
+    "@usespice/scheduling": ["@usespice/scheduling@0.2.0", "", {}, "sha512-qMo5LxuldX2aI9xzjHm++jZuSN7HXCivGjb4qokH9c8LLTky8QXAC+7GV/AUrTbumidPkFC09kTZMA3glEFQuA=="],
 
-    "@usespice/transport-frames": ["@usespice/transport-frames@vendor/spice/packages/usespice-transport-frames-0.1.3-tex.440f99b.tgz", { "dependencies": { "@usespice/rpc": "0.1.3-tex.440f99b" } }, "sha512-evN+lcunqn3EjjlUrkH4hxYvW5W0q2SVORQ0HRKdd/ynfLJ6y2MTny2GH3uwPn0szEVByg6+COVuae10ykAIaA=="],
+    "@usespice/transport-frames": ["@usespice/transport-frames@0.2.0", "", { "dependencies": { "@usespice/rpc": "0.2.0" } }, "sha512-5l3ug/up/v/Dr4DAjaVnjqiLGlE/j3NOXcGya6QIHFFzsFuRgw4sGW0PZZkP5E85I4Q3oRY3s90s6W+Vmef3IA=="],
 
-    "@usespice/transport-tauri": ["@usespice/transport-tauri@vendor/spice/packages/usespice-transport-tauri-0.1.3-tex.440f99b.tgz", { "dependencies": { "@usespice/rpc": "0.1.3-tex.440f99b", "@usespice/transport-frames": "0.1.3-tex.440f99b" }, "peerDependencies": { "@tauri-apps/api": "^2.0.0" } }, "sha512-VkFYIrqfJLDQybnvafslKmEWuoXgxeD91Z+Ec49IlqGg+bVpFLJxppLvDvPN8DQIMYmUUmPfPIW4Y09A8Fp5RA=="],
+    "@usespice/transport-tauri": ["@usespice/transport-tauri@0.2.0", "", { "dependencies": { "@usespice/rpc": "0.2.0", "@usespice/transport-frames": "0.2.0" }, "peerDependencies": { "@tauri-apps/api": "^2.0.0" } }, "sha512-AWfTrMd9bbQng3aDXA4lhKfv6nBqdGt3bhHwxY3EMacCdNEm6sZUgABq1eowmdo3phZrD+23kPiUYMYsCImqow=="],
 
     "@vitejs/plugin-react": ["@vitejs/plugin-react@6.3.1", "", { "dependencies": { "@rolldown/pluginutils": "^1.1.1" }, "peerDependencies": { "@rolldown/plugin-babel": "^0.1.7 || ^0.2.0 || ^0.3.0", "babel-plugin-react-compiler": "^1.0.0", "oxc-transform-react": ">=0.152.0 <0.157.0", "vite": "^8.0.0" }, "optionalPeers": ["@rolldown/plugin-babel", "babel-plugin-react-compiler", "oxc-transform-react"] }, "sha512-kYc/mQZ8hnpFXNJXdrbm6kUbLya+V+Q5o3V2j06tR+4lVSyY9Pgx0eBw+eYTVseNUiMY2hr/3PM/EHVOYNKuHw=="],
 
