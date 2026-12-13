@@ -24,6 +24,20 @@ const agent = rpcUnion(
   rpcLiteral("antigravity"),
   rpcLiteral("gateway"),
 );
+const selection = rpcObject({ id: rpcString(), path: rpcString() });
+const team = rpcOptional(
+  rpcArray(
+    rpcObject({
+      name: rpcString(),
+      plugin: rpcOptional(selection),
+      agent,
+      model: rpcString(),
+      gateway: rpcString(),
+      permission: rpcUnion(rpcLiteral("read"), rpcLiteral("ask")),
+      instructions: rpcString(),
+    }),
+  ),
+);
 const prompt = rpcMethod<string>().args({
   ...id,
   gateway: rpcString(),
@@ -32,25 +46,35 @@ const prompt = rpcMethod<string>().args({
   files: rpcArray(rpcString()),
   model: rpcString(),
   agent,
-  team: rpcOptional(
-    rpcArray(
-      rpcObject({
-        name: rpcString(),
-        agent,
-        model: rpcString(),
-        gateway: rpcString(),
-        permission: rpcUnion(rpcLiteral("read"), rpcLiteral("ask")),
-        instructions: rpcString(),
-      }),
-    ),
-  ),
+  team,
+  plugins: rpcOptional(rpcArray(selection)),
   mode: rpcUnion(rpcLiteral("agents"), rpcLiteral("chat"), rpcLiteral("build")),
   permission: rpcUnion(rpcLiteral("ask"), rpcLiteral("edits"), rpcLiteral("read")),
 });
 export type Prompt = ArgsOf<typeof prompt>;
 export type Subagent = NonNullable<Prompt["team"]>[number];
+export interface PluginComponent {
+  kind: "skill" | "command" | "agent" | "rule";
+  name: string;
+  description: string;
+  path: string;
+  readOnly: boolean;
+}
+export interface Plugin {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  source: string;
+  root: string;
+  enabled: boolean;
+  revision: string | null;
+  components: PluginComponent[];
+  unsupported: string[];
+  team: Subagent[];
+}
 export type Agent = Prompt["agent"];
-export type Task = Omit<Prompt, "text" | "files" | "gateway" | "team"> & {
+export type Task = Omit<Prompt, "text" | "files" | "gateway" | "team" | "plugins"> & {
   gateway: string | null;
   status: "running" | "approval" | "complete" | "failed" | "stopped";
   archived: boolean;
@@ -119,6 +143,7 @@ export interface InboxPreview {
   latest: string | null;
 }
 export interface Snapshot {
+  plugins?: Plugin[];
   reviewCounts: Record<string, number>;
   preview: InboxPreview | null;
   preferences: Partial<Record<Preference, boolean>>;
@@ -132,6 +157,14 @@ export interface Snapshot {
 export const agents = declareRpcEdge("agents", {
   methods: {
     ...pullMethods,
+    installPlugin: rpcMethod<string>().args({ source: rpcString(), root: rpcString() }),
+    removePlugin: rpcNullableMethod<never>().args(id),
+    updatePlugin: rpcNullableMethod<never>().args({
+      ...id,
+      team,
+      enabled: rpcOptional(rpcBoolean()),
+    }),
+    previewPlugin: rpcMethod<string>().args({ ...id, path: rpcString() }),
     setPreference,
     projectFiles: rpcMethod<ProjectFiles>().args({ root: rpcString() }),
     branch: rpcNullableMethod<string>().args({ root: rpcString() }),

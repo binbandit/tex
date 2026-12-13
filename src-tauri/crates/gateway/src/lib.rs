@@ -1,6 +1,6 @@
 //! One direct gateway turn. Only approved tool output goes back to the model.
 
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 use anyhow::{Result, bail, ensure};
 use serde_json::{Value, json};
@@ -13,6 +13,48 @@ use tokio_util::sync::CancellationToken;
 // Every continuation consumes at least one call. Reserve a final text-only reply.
 const MAX_TOOL_CALLS: usize = 32;
 const MAX_REPLAY_BYTES: usize = 8 * 1024 * 1024;
+
+pub type PluginFiles = Arc<BTreeMap<String, String>>;
+
+/// Reads are exact lookups against the approved, immutable plugin snapshot.
+pub async fn read_plugin(
+    files: &PluginFiles,
+    path: &str,
+    events: &Sender<Event>,
+) -> Result<String> {
+    let Some(doc) = files.get(path) else {
+        return Ok("No such plugin reference. Use its absolute virtual path.".into());
+    };
+    ensure!(doc.len() <= 128 * 1024, "Plugin reference too large");
+    let (answer, wait) = oneshot::channel();
+    let args = json!({"path":path,"bytes":doc.len()});
+    events
+        .send(Event::Approval {
+            name: "Share plugin reference with this agent".into(),
+            args: args.clone(),
+            answer,
+        })
+        .await?;
+    let approved = wait.await?;
+    let output = if approved {
+        doc.clone()
+    } else {
+        "Reference withheld by the user.".into()
+    };
+    events
+        .send(Event::Tool {
+            name: "tex_plugin_read".into(),
+            args,
+            output: if approved {
+                "Shared plugin reference".into()
+            } else {
+                output.clone()
+            },
+            failed: !approved,
+        })
+        .await?;
+    Ok(output)
+}
 
 pub struct Turn {
     pub cwd: PathBuf,
@@ -39,7 +81,27 @@ pub async fn run_with_roles(
     cancel: CancellationToken,
     roles: Vec<String>,
 ) -> Result<()> {
+    run_with_plugins(
+        provider,
+        request,
+        events,
+        cancel,
+        roles,
+        PluginFiles::default(),
+    )
+    .await
+}
+
+pub async fn run_with_plugins(
+    provider: Provider,
+    request: Turn,
+    events: Sender<Event>,
+    cancel: CancellationToken,
+    roles: Vec<String>,
+    files: PluginFiles,
+) -> Result<()> {
     let mut session = Session {
+        files,
         cwd: request.cwd,
         mode: request.mode,
         events,
@@ -64,6 +126,7 @@ pub async fn run_with_roles(
 }
 
 struct Session {
+    files: PluginFiles,
     cwd: PathBuf,
     mode: Mode,
     events: Sender<Event>,
@@ -107,6 +170,12 @@ impl Session {
                 .and_then(|name| self.access(name))
                 .is_some()
         });
+        if !self.files.is_empty() {
+            tools.push(json!({"type":"function","function":{
+                "name":"tex_plugin_read","description":"Read a linked Markdown document in the active plugin using its virtual path, with user approval.",
+                "parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}
+            }}));
+        }
         if !self.roles.is_empty() {
             tools.push(json!({"type":"function","function":{
                 "name":"tex_delegate",
@@ -184,6 +253,15 @@ impl Session {
 
     async fn dispatch(&mut self, call: &ToolCall) -> Result<String> {
         let args = serde_json::from_str::<Value>(&call.arguments).unwrap_or(Value::Null);
+        if !self.denied && call.name == "tex_plugin_read" && !self.files.is_empty() {
+            return self
+                .wait(read_plugin(
+                    &self.files,
+                    args["path"].as_str().unwrap_or(""),
+                    &self.events,
+                ))
+                .await?;
+        }
         if !self.denied && call.name == "tex_delegate" && !self.roles.is_empty() {
             let Some(index) = self
                 .roles

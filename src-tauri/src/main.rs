@@ -2,6 +2,7 @@ mod agents;
 mod db;
 mod engine;
 mod gateway;
+mod plugins;
 mod pulls;
 mod secrets;
 mod workspace;
@@ -70,6 +71,10 @@ fn serve(engine: Engine) -> anyhow::Result<EdgeServer> {
     let delete = engine.clone();
     let preferences = engine.clone();
     let acknowledge = engine.clone();
+    let install = engine.clone();
+    let preview = engine.clone();
+    let update_plugin = engine.clone();
+    let remove_plugin = engine.clone();
     server.serve(
         Edge::new(
             "agents",
@@ -102,6 +107,31 @@ fn serve(engine: Engine) -> anyhow::Result<EdgeServer> {
         })
         .method("openPull", |p: pulls::Pull, _| async move {
             Ok(p.open().await?)
+        })
+        .method("submitPullReview", |p: pulls::Review, _| async move {
+            Ok(p.submit().await?)
+        })
+        .method("installPlugin", move |p: plugins::Install, _| {
+            let engine = install.clone();
+            async move {
+                Ok(
+                    tokio::task::spawn_blocking(move || engine.install_plugin(p))
+                        .await
+                        .map_err(anyhow::Error::from)??,
+                )
+            }
+        })
+        .method("previewPlugin", move |p: plugins::Selection, _| {
+            let result = preview.preview_plugin(&p);
+            async move { Ok(result?) }
+        })
+        .method("updatePlugin", move |p: plugins::Update, _| {
+            let result = update_plugin.update_plugin(p);
+            async move { Ok(result?) }
+        })
+        .method("removePlugin", move |p: TaskId, _| {
+            let result = remove_plugin.remove_plugin(&p.id);
+            async move { Ok(result?) }
         })
         .method("setPreference", move |p: SetPreference, _| {
             let result = preferences.set_preference(p.name, p.enabled);

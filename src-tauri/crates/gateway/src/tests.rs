@@ -25,6 +25,16 @@ impl Chat {
     }
 
     async fn with_roles(cwd: &Path, mode: Mode, capacity: usize, roles: Vec<String>) -> Self {
+        Self::with_plugins(cwd, mode, capacity, roles, PluginFiles::default()).await
+    }
+
+    async fn with_plugins(
+        cwd: &Path,
+        mode: Mode,
+        capacity: usize,
+        roles: Vec<String>,
+        files: PluginFiles,
+    ) -> Self {
         let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let provider = Provider {
             base_url: format!("http://{}/v1", server.local_addr().unwrap()),
@@ -45,12 +55,13 @@ impl Chat {
         };
         let (sender, events) = mpsc::channel(capacity);
         let cancel = CancellationToken::new();
-        let runner = tokio::spawn(run_with_roles(
+        let runner = tokio::spawn(run_with_plugins(
             provider,
             request,
             sender,
             cancel.clone(),
             roles,
+            files,
         ));
         Self {
             server,
@@ -437,4 +448,43 @@ async fn subagent_calls_offer_only_remaining_roles_and_replay_reports() {
             .contains("unavailable")
     );
     chat.finish().await.unwrap();
+}
+
+#[tokio::test]
+async fn plugin_reads_are_scoped_and_disclosed_only_on_approval() {
+    let root = tempdir().unwrap();
+    let path = "/demo/skills/check/notes.md";
+    let secret = "local-only notes";
+    for allow in [false, true] {
+        let files = Arc::new(BTreeMap::from([(path.to_string(), secret.to_string())]));
+        let mut chat = Chat::with_plugins(
+            root.path(),
+            Mode::ReadOnly,
+            16,
+            vec!["Reviewer".into()],
+            files,
+        )
+        .await;
+        let first=chat.reply(&[json!({"tool_calls":[call("1","tex_plugin_read",json!({"path":"/other/notes.md"}))]})]).await;
+        assert!(!first.to_string().contains(secret));
+        assert!(first["tools"].to_string().contains("tex_delegate"));
+        assert!(first["tools"].to_string().contains("tex_plugin_read"));
+        let retry = chat
+            .reply(&[json!({"tool_calls":[call("2","tex_plugin_read",json!({"path":path}))]})])
+            .await;
+        assert!(
+            retry["messages"]
+                .to_string()
+                .contains("No such plugin reference")
+        );
+        let Event::Approval { args, answer, .. } = chat.next().await else {
+            panic!("missing plugin approval")
+        };
+        assert_eq!(args, json!({"path":path,"bytes":secret.len()}));
+        answer.send(allow).unwrap();
+        assert!(!chat.tool("tex_plugin_read", !allow).await.contains(secret));
+        let end = chat.reply(&[json!({"content":"done"})]).await;
+        assert_eq!(end["messages"].to_string().contains(secret), allow);
+        chat.finish().await.unwrap();
+    }
 }

@@ -133,6 +133,11 @@ fn read(dir: &File, name: &std::ffi::OsStr) -> Result<Option<String>> {
     Ok(Some(text))
 }
 
+pub fn read_plugin_file(root: &Path, relative: &str) -> Result<Option<String>> {
+    let (dir, name) = parent(root, relative)?;
+    read(&dir, name)
+}
+
 pub fn revert(root: &Path, change: &Change) -> Result<()> {
     let (dir, name) = parent(root, &change.path)?;
     ensure!(

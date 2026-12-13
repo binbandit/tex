@@ -20,16 +20,19 @@ use crate::{
         Db, Entry, Item, Mode, Permission, Preference, Preferences, ReviewFile, Status, Task, now,
     },
     gateway::{Configure, Gateway},
-    secrets, workspace,
+    plugins, secrets, workspace,
 };
 
 mod delegation;
-use delegation::{Role, Team};
+pub use delegation::Role;
+use delegation::Team;
 
 #[derive(Deserialize)]
 pub struct Prompt {
     #[serde(default)]
     pub team: Vec<Role>,
+    #[serde(default)]
+    pub plugins: Vec<plugins::Selection>,
     pub agent: Agent,
     pub gateway: String,
     pub id: String,
@@ -81,6 +84,7 @@ pub struct Detail {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
+    plugins: Vec<plugins::Plugin>,
     preferences: Preferences,
     tasks: Vec<Task>,
     review_counts: BTreeMap<String, i64>,
@@ -189,6 +193,7 @@ impl Engine {
             None
         };
         Ok(Snapshot {
+            plugins: state.db.plugins()?,
             preferences: state.db.preferences()?,
             review_counts: state.db.review_counts()?,
             preview,
@@ -198,6 +203,42 @@ impl Engine {
             gateways: state.db.gateways()?,
             agents: Agent::installations(),
         })
+    }
+
+    pub fn install_plugin(&self, input: plugins::Install) -> Result<String> {
+        let (plugin, files) = plugins::install(input)?;
+        self.lock().db.install_plugin(&plugin, files)?;
+        self.changed("");
+        Ok(plugin.id)
+    }
+
+    pub fn preview_plugin(&self, selection: &plugins::Selection) -> Result<String> {
+        plugins::document(&self.lock().db, selection)
+    }
+
+    pub fn update_plugin(&self, input: plugins::Update) -> Result<()> {
+        let state = self.lock();
+        let (mut plugin, _) = state.db.plugin(&input.id)?;
+        if let Some(enabled) = input.enabled {
+            plugin.enabled = enabled;
+        }
+        if let Some(team) = input.team {
+            ensure!(
+                team.len() <= 4 && team.iter().all(|role| role.valid_preset(&plugin)),
+                "Choose valid roles for this plugin"
+            );
+            plugin.team = team;
+        }
+        state.db.update_plugin(&plugin)?;
+        drop(state);
+        self.changed("");
+        Ok(())
+    }
+
+    pub fn remove_plugin(&self, id: &str) -> Result<()> {
+        self.lock().db.remove_plugin(id)?;
+        self.changed("");
+        Ok(())
     }
 
     pub fn set_preference(&self, name: Preference, enabled: bool) -> Result<()> {
@@ -358,6 +399,16 @@ impl Engine {
         task.failure_seen = false;
         task.updated = now();
         let id = task.id.clone();
+        let context = plugins::ContextFiles::resolve(
+            &state.db,
+            &task.root,
+            &prompt.plugins,
+            Some(&text),
+            task.agent != Agent::Gateway,
+        )?;
+        if context.read_only {
+            task.permission = Permission::Read;
+        }
         let mode = match (task.mode, task.permission) {
             (Mode::Chat, _) | (_, Permission::Read) => tex_protocol::Mode::ReadOnly,
             (_, Permission::Edits) => tex_protocol::Mode::Edits,
@@ -376,7 +427,9 @@ impl Engine {
         if task.mode == Mode::Chat {
             message.push_str("\n\nAnswer in read-only mode. Do not modify the workspace.");
         }
-        let team = Team::prepare(&task, prompt.team, &state.db, &find, connect)?;
+        message.push_str(&context.text);
+        let mut team = Team::prepare(&task, prompt.team, &state.db, &find, connect)?;
+        team.files = context.files;
         let launch = if task.agent == Agent::Gateway {
             let gateway = state
                 .db
@@ -416,7 +469,12 @@ impl Engine {
                 },
             )
         };
-        state.db.begin_turn(&task, text, files)?;
+        let saved = if context.labels.is_empty() {
+            text
+        } else {
+            format!("{}\n{}", context.labels.join(" "), text)
+        };
+        state.db.begin_turn(&task, saved, files)?;
         let cancel = CancellationToken::new();
         state.runs.insert(
             id.clone(),

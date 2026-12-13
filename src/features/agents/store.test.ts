@@ -17,6 +17,15 @@ function fixture() {
       snapshots.push(deferred);
       return deferred.promise;
     },
+    installPlugin: async () => {
+      throw Error("Unexpected plugin install");
+    },
+    removePlugin: async () => null,
+    updatePlugin: async () => null,
+    previewPlugin: async () => "",
+    submitPullReview: async () => {
+      throw Error("Unexpected review submission");
+    },
     githubOrigin: async () => null,
     pulls: async () => {
       throw Error("Unexpected network request");
@@ -110,4 +119,30 @@ test("only observed tasks subscribe, Unicode chunks survive in-flight refreshes"
   stop();
   await Promise.resolve();
   expect(events()).toBeUndefined();
+});
+
+test("an older snapshot cannot undo an acknowledged plugin change", async () => {
+  const { store, snapshots } = fixture();
+  const plugin = {
+    id: "demo",
+    name: "demo",
+    source: "/local",
+    root: "",
+    revision: null,
+    description: "",
+    version: "1",
+    enabled: true,
+    team: [],
+    unsupported: [],
+    components: [],
+  };
+  store.value.update((data) => ({ ...data, plugins: [plugin] }));
+  const previous = store.value.get();
+  const old = store.refresh();
+  await store.updatePlugin(plugin.id, { enabled: false });
+  expect(store.value.get().plugins?.[0]?.enabled).toBe(false);
+  snapshots[0]?.resolve(previous);
+  await old;
+  expect(store.value.get().plugins?.[0]?.enabled).toBe(false);
+  snapshots[1]?.resolve(store.value.get());
 });

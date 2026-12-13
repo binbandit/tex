@@ -5,15 +5,32 @@ use serde_json::json;
 use tex_protocol::Mode as Access;
 use tex_provider::Provider;
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Role {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    plugin: Option<plugins::Selection>,
     name: String,
     agent: Agent,
     model: String,
     gateway: String,
     instructions: String,
     permission: Permission,
+}
+
+impl Role {
+    pub(super) fn valid_preset(&self, p: &plugins::Plugin) -> bool {
+        self.permission != Permission::Edits
+            && self.instructions.len() <= 4000
+            && self.model.len() <= 180
+            && self.name.len() <= 192
+            && self.plugin.as_ref().is_some_and(|s| {
+                s.id == p.id
+                    && p.components
+                        .iter()
+                        .any(|c| c.path == s.path && c.kind == plugins::Kind::Agent)
+            })
+    }
 }
 
 #[derive(Deserialize)]
@@ -35,6 +52,7 @@ enum Target {
 }
 
 struct Worker {
+    files: plugins::PluginFiles,
     target: Target,
     destination: String,
     instructions: String,
@@ -50,6 +68,7 @@ struct Report {
 }
 
 pub(super) struct Team {
+    pub(super) files: plugins::PluginFiles,
     parent: String,
     root: PathBuf,
     workers: BTreeMap<String, Worker>,
@@ -89,6 +108,7 @@ impl Team {
             .find(|g| Some(&g.id) == task.gateway.as_ref())
             .map(|g| g.url.as_str());
         let mut team = Self {
+            files: Default::default(),
             parent: destination(task.agent, &task.model, url),
             root: task.root.clone().into(),
             workers: BTreeMap::new(),
@@ -127,7 +147,15 @@ impl Team {
                 role.permission != Permission::Edits,
                 "Subagents cannot auto-approve edits"
             );
+            let plugin = plugins::ContextFiles::resolve(
+                db,
+                &task.root,
+                role.plugin.as_slice(),
+                None,
+                role.agent != Agent::Gateway,
+            )?;
             let access = if task.mode == Mode::Chat
+                || plugin.read_only
                 || task.permission == Permission::Read
                 || role.permission == Permission::Read
             {
@@ -164,7 +192,8 @@ impl Team {
                     destination: label,
                     model: role.model,
                     access,
-                    instructions: role.instructions,
+                    instructions: role.instructions + &plugin.text,
+                    files: plugin.files,
                 },
             );
         }
@@ -190,11 +219,14 @@ impl Launch {
         events: mpsc::Sender<AgentEvent>,
         cancel: CancellationToken,
         roles: Vec<String>,
+        files: plugins::PluginFiles,
     ) -> Result<()> {
         match self {
-            Self::Local(agent, request) => agent.run(request, events, cancel).await,
+            Self::Local(agent, request) => {
+                plugins::run_cli(agent, request, events, cancel, files).await
+            }
             Self::Gateway(provider, turn) => {
-                tex_gateway::run_with_roles(provider, turn, events, cancel, roles).await
+                tex_gateway::run_with_plugins(provider, turn, events, cancel, roles, files).await
             }
         }
     }
@@ -232,8 +264,12 @@ impl Engine {
             }
             let (tx, mut rx) = mpsc::channel(64);
             let token = cancel.child_token();
-            let runner =
-                tokio::spawn(launch.run(tx, token.clone(), team.workers.keys().cloned().collect()));
+            let runner = tokio::spawn(launch.run(
+                tx,
+                token.clone(),
+                team.workers.keys().cloned().collect(),
+                team.files.clone(),
+            ));
             let mut pending = None;
             let outcome: Result<()> = async {
                 while let Some(event) = rx.recv().await {
@@ -463,7 +499,7 @@ impl Engine {
         let codex = matches!(launch, Launch::Local(Agent::Codex, _));
         let (tx, mut rx) = mpsc::channel(64);
         let token = cancel.child_token();
-        let runner = tokio::spawn(launch.run(tx, token.clone(), vec![]));
+        let runner = tokio::spawn(launch.run(tx, token.clone(), vec![], worker.files));
         let mut report = Report::default();
         let outcome: Result<()> = async {
             while let Some(event) = rx.recv().await {

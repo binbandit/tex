@@ -8,6 +8,7 @@ use std::{
 use crate::{
     agents::Agent,
     gateway::Gateway,
+    plugins::Plugin,
     workspace::{Change, revert as restore},
 };
 use anyhow::{Context, Result, ensure};
@@ -176,6 +177,7 @@ impl Db {
         db.0.execute_batch(
             "PRAGMA foreign_keys = ON;
              CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY,data TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS plugins(id TEXT PRIMARY KEY, data TEXT NOT NULL, files TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, updated INTEGER NOT NULL, data TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS entries(seq INTEGER PRIMARY KEY, task TEXT REFERENCES tasks, data TEXT NOT NULL);
              CREATE INDEX IF NOT EXISTS timeline ON entries(task,seq);
@@ -219,6 +221,53 @@ impl Db {
             "INSERT INTO settings VALUES ('interface', ?1) ON CONFLICT(name) DO UPDATE SET data=excluded.data",
             [serde_json::to_string(&preferences)?],
         )?;
+        Ok(())
+    }
+
+    pub fn plugins(&self) -> Result<Vec<Plugin>> {
+        let mut stmt = self.0.prepare("SELECT data FROM plugins ORDER BY rowid")?;
+        stmt.query_map([], |row| row.get::<_, String>(0))?
+            .map(|s| Ok(serde_json::from_str(&s?)?))
+            .collect()
+    }
+    pub fn plugin(&self, id: &str) -> Result<(Plugin, BTreeMap<String, String>)> {
+        let (data, files): (String, String) = self
+            .0
+            .query_row("SELECT data,files FROM plugins WHERE id=?1", [id], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?
+            .context("Plugin unavailable. Remove it from the draft or select it again.")?;
+        Ok((serde_json::from_str(&data)?, serde_json::from_str(&files)?))
+    }
+    pub fn install_plugin(&self, meta: &Plugin, files: BTreeMap<String, String>) -> Result<()> {
+        ensure!(
+            !self.plugins()?.iter().any(|p| p.name == meta.name
+                && (p.root.is_empty() || meta.root.is_empty() || p.root == meta.root)),
+            "Plugin already installed. Remove it first to replace it."
+        );
+        self.0.execute(
+            "INSERT INTO plugins VALUES (?1,?2,?3)",
+            params![
+                meta.id,
+                serde_json::to_string(meta)?,
+                serde_json::to_string(&files)?
+            ],
+        )?;
+        Ok(())
+    }
+    pub fn update_plugin(&self, meta: &Plugin) -> Result<()> {
+        ensure!(
+            self.0.execute(
+                "UPDATE plugins SET data=?2 WHERE id=?1",
+                params![meta.id, serde_json::to_string(meta)?]
+            )? == 1,
+            "Plugin unavailable"
+        );
+        Ok(())
+    }
+    pub fn remove_plugin(&self, id: &str) -> Result<()> {
+        self.0.execute("DELETE FROM plugins WHERE id=?1", [id])?;
         Ok(())
     }
 

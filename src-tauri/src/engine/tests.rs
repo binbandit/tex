@@ -44,6 +44,7 @@ receive
     fn prompt(&self, agent: Agent, id: &str) -> Prompt {
         Prompt {
             team: vec![],
+            plugins: vec![],
             id: id.into(),
             root: self.root.to_string_lossy().into(),
             text: "test task".into(),
@@ -720,5 +721,161 @@ send '{"type":"result","subtype":"success","session_id":"separate-child","result
             .iter()
             .any(|change| change["path"] == "notes")
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn plugin_selection_survives_restart_and_shares_only_approved_references() -> Result<()> {
+    let project = Project::new(
+        r#"
+send '{"id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}}'
+receive
+case "$line" in
+  *session/new*)
+    send '{"id":2,"result":{"sessionId":"parent"}}'
+    receive
+    case "$line" in *private-playbook*|*swapped*|*other-skill*) exit 1 ;; *selected-skill*) ;; *) exit 1 ;; esac
+    send '{"method":"session/update","params":{"sessionId":"parent","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"{\"tex_plugin_read\":{\"path\":\"/demo/skills/check/refs.md\"}}"}}}}'
+    ;;
+  *session/load*parent*)
+    send '{"id":2,"result":{}}'
+    receive
+    case "$line" in *private-playbook*) ;; *) exit 1 ;; esac
+    send '{"method":"session/update","params":{"sessionId":"parent","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"done"}}}}'
+    ;;
+  *) exit 1 ;;
+esac
+send '{"id":3,"result":{"stopReason":"end_turn"}}'
+"#,
+    )?;
+    let base = project.dir.path().join("external-plugin");
+    let skill = base.join("skills/check/SKILL.md");
+    fs::create_dir_all(skill.parent().unwrap())?;
+    fs::write(base.join("plugin.json"), r#"{"name":"demo"}"#)?;
+    fs::write(&skill, "---\nreadonly: true\n---\nselected-skill")?;
+    fs::write(skill.with_file_name("refs.md"), "private-playbook")?;
+    fs::create_dir_all(base.join("skills/other"))?;
+    fs::write(base.join("skills/other/SKILL.md"), "other-skill")?;
+    let mut prompt = project.prompt(Agent::Gemini, "");
+    let id = project.engine()?.install_plugin(plugins::Install {
+        source: base.to_string_lossy().into(),
+        root: prompt.root.clone(),
+    })?;
+    fs::write(&skill, "swapped")?;
+    let engine = project.engine()?;
+    let selection = plugins::Selection {
+        id: id.clone(),
+        path: "skills/check/SKILL.md".into(),
+    };
+    assert!(
+        engine
+            .preview_plugin(&selection)?
+            .contains("selected-skill")
+    );
+    prompt.plugins.push(selection);
+    assert!(
+        plugins::ContextFiles::resolve(
+            &engine.lock().db,
+            "/other",
+            &prompt.plugins,
+            Some(""),
+            true
+        )
+        .is_err()
+    );
+    let task = engine.start_with(prompt, Some(project.executable.clone()))?;
+    let start = wait(&engine, &task, Status::Approval).await?;
+    let a = &start["detail"]["live"]["activity"];
+    assert_eq!(a["args"]["path"], "/demo/skills/check/refs.md");
+    assert_eq!(start["detail"]["live"]["text"], "");
+    assert_eq!(start["tasks"][0]["permission"], "read");
+    engine.respond(&task, a["approval"].as_str().unwrap(), true)?;
+    let end = wait(&engine, &task, Status::Complete).await?;
+    let entries = end["detail"]["entries"].to_string();
+    assert!(entries.contains("/demo:check") && entries.contains("done"));
+    assert!(!entries.contains("private-playbook") && !entries.contains("selected-skill"));
+    engine.update_plugin(plugins::Update {
+        id: id.clone(),
+        enabled: Some(false),
+        team: None,
+    })?;
+    let mut next = project.prompt(Agent::Gemini, "");
+    next.plugins.push(plugins::Selection {
+        id: id.clone(),
+        path: "skills/check/SKILL.md".into(),
+    });
+    assert!(
+        engine
+            .start_with(next, Some(project.executable.clone()))
+            .is_err()
+    );
+    engine.remove_plugin(&id)?;
+    assert!(engine.snapshot("", "")?.plugins.is_empty());
+    assert_eq!(fs::read_to_string(&skill)?, "swapped");
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "uses the local Cursor pstack checkout in TEX_PSTACK_FIXTURE"]
+async fn pstack_routes_bundled_worker_instructions_only_to_the_chosen_role() -> Result<()> {
+    let source = std::env::var("TEX_PSTACK_FIXTURE")?;
+    let project = Project::new(DELEGATING_PARENT)?;
+    let engine = project.engine()?;
+    let id = engine.install_plugin(plugins::Install {
+        source: source.clone(),
+        root: String::new(),
+    })?;
+    let selection = |path: &str| plugins::Selection {
+        id: id.clone(),
+        path: path.to_owned(),
+    };
+    let worker: Role = serde_json::from_value(json!({
+        "name":"Reviewer","agent":"gemini","model":"child-model","gateway":"",
+        "permission":"ask","instructions":"role-only instructions",
+        "plugin":selection("agents/poteto-agent.md")
+    }))?;
+    engine.update_plugin(plugins::Update {
+        id: id.clone(),
+        enabled: None,
+        team: Some(vec![worker]),
+    })?;
+    let mut prompt = project.prompt(Agent::Gemini, "");
+    prompt.team = engine.snapshot("", "")?.plugins.pop().unwrap().team;
+    prompt
+        .plugins
+        .push(selection("skills/poteto-mode/SKILL.md"));
+    {
+        let state = engine.lock();
+        let context = plugins::ContextFiles::resolve(
+            &state.db,
+            &prompt.root,
+            &prompt.plugins,
+            Some(&prompt.text),
+            true,
+        )?;
+        assert!(context.text.contains("/pstack/skills/poteto-mode/SKILL.md"));
+        assert!(!context.text.contains(&source));
+        assert!(!context.text.contains("# Poteto subagent"));
+        assert!(
+            context
+                .files
+                .contains_key("/pstack/skills/poteto-mode/playbooks/feature.md")
+        );
+        let setup = selection("skills/setup-pstack/SKILL.md");
+        assert!(
+            plugins::ContextFiles::resolve(&state.db, &prompt.root, &[setup], Some(""), true)
+                .is_err()
+        );
+    }
+    let task = engine.start_with(prompt, Some(project.executable.clone()))?;
+    let start = wait(&engine, &task, Status::Approval).await?;
+    let approval = &start["detail"]["live"]["activity"];
+    let brief = approval["args"]["brief"].as_str().unwrap();
+    assert!(brief.contains("# Poteto subagent"));
+    assert!(brief.contains("/pstack/skills/poteto-mode/worker.md"));
+    assert!(brief.contains("/pstack/skills/poteto-mode/SKILL.md"));
+    assert!(!brief.contains(&source));
+    engine.respond(&task, approval["approval"].as_str().unwrap(), false)?;
+    wait(&engine, &task, Status::Complete).await?;
     Ok(())
 }

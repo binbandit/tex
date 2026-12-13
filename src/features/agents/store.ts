@@ -137,6 +137,26 @@ export function createAgents(name: string, { client, folder, files }: Ports) {
       if (id && selected === prompt.id) select(id);
       return id;
     },
+    installPlugin: (source: string, root: string) =>
+      act(() => client.installPlugin({ source, root })),
+    removePlugin: (id: string) => act(() => client.removePlugin({ id })),
+    updatePlugin: (
+      id: string,
+      options: { enabled: boolean } | { team: NonNullable<Prompt["team"]> },
+    ) =>
+      act(async () => {
+        const saved = await client.updatePlugin({ id, ...options });
+        // The next keystroke can invoke a skill before its changed event reaches the composer.
+        value.update((session) => ({
+          ...session,
+          plugins: session.plugins?.map((plugin) =>
+            plugin.id === id ? { ...plugin, ...options } : plugin,
+          ),
+        }));
+        void refresh();
+        return saved;
+      }),
+    previewPlugin: (id: string, path: string) => act(() => client.previewPlugin({ id, path })),
     configure: (config: Configuration) => act(() => client.configure(config)),
     discover: (config: Configuration) => act(() => client.discover(config)),
     forgetGateway: (id: string) => act(() => client.forgetGateway({ id })),
