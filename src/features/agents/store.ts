@@ -1,4 +1,5 @@
-import { createStore, declareStore } from "@usespice/core";
+import { ClassifiedFailure, createResourceStore, createStore, declareStore } from "@usespice/core";
+import { EdgeCallFailure } from "@usespice/rpc";
 import type { Client, Prompt, Snapshot, Configuration, Preference } from "@/edges/agents";
 
 export interface Ports {
@@ -28,51 +29,57 @@ const empty: Session = {
 export function createAgents(name: string, { client, folder, files }: Ports) {
   let selected = "";
   let inspecting = "";
-  let revision = 0;
-  let queued = false;
   let bytes = 0;
   const encoder = new TextEncoder();
   const failure = createStore("", { name: name + ".failure" });
   function report(error: unknown) {
     failure.set(
-      error instanceof Error ? error.message.replace(/^edge\/[a-z-]+: /, "") : String(error),
+      error instanceof EdgeCallFailure
+        ? error.detail
+        : error instanceof Error
+          ? error.message
+          : String(error),
     );
   }
-  async function refresh() {
-    const token = ++revision;
-    const id = selected;
-    try {
-      const data = await client.snapshot({ id, inspect: inspecting });
-      if (revision !== token) return;
-      const live = data.detail?.live;
-      const previous = value.get().detail?.live;
-      // A channel delta can arrive while an older snapshot is in flight.
-      if (
-        live &&
-        previous &&
-        live.stream === previous.stream &&
-        live.text.length < previous.text.length
-      )
-        live.text = previous.text;
-      bytes = encoder.encode(live?.text).length;
-      value.set({ ...data, id }, { commit: "transition" });
-    } catch (error) {
-      if (revision === token) report(error);
-    }
+
+  const snapshots = createResourceStore<Snapshot>({
+    async read() {
+      try {
+        return await client.snapshot({ id: selected, inspect: inspecting });
+      } catch (error) {
+        throw new ClassifiedFailure({ code: "snapshot", error });
+      }
+    },
+  });
+
+  // Navigation supersedes stale reads. Background changes request one more read after the current one.
+  function refresh() {
+    return snapshots.refresh({ quiet: true });
   }
-  function schedule() {
-    if (queued) return;
-    queued = true;
-    queueMicrotask(() => {
-      queued = false;
-      void refresh();
-    });
-  }
+
+  snapshots.onSettle((result) => {
+    if (result.status === "failed") return report(result.failure.error);
+    if (result.status !== "ready") return;
+    const data = result.value;
+    const live = data.detail?.live;
+    const previous = value.get().detail?.live;
+    // A channel delta can arrive while an older snapshot is in flight.
+    const detail =
+      data.detail &&
+      live &&
+      previous &&
+      live.stream === previous.stream &&
+      live.text.length < previous.text.length
+        ? { ...data.detail, live: { ...live, text: previous.text } }
+        : data.detail;
+    bytes = encoder.encode(detail?.live?.text).length;
+    value.set({ ...data, detail, id: selected }, { commit: "transition" });
+  });
   const value = createStore<Session>(empty, {
     name,
     onObserved() {
       const stop = client.subscribe({
-        changed: schedule,
+        changed: snapshots.invalidate,
         busy: () => failure.set("Stop the running tasks before closing Tex."),
         delta: (chunk) => {
           if (chunk.id !== selected) return;
@@ -80,7 +87,7 @@ export function createAgents(name: string, { client, folder, files }: Ports) {
           const detail = current.detail;
           const live = detail?.live;
           if (!live || !detail || live.stream !== chunk.stream || chunk.offset > bytes) {
-            schedule();
+            snapshots.invalidate();
             return;
           }
           if (chunk.offset < bytes) return;
@@ -91,9 +98,9 @@ export function createAgents(name: string, { client, folder, files }: Ports) {
           );
         },
       });
-      schedule();
+      void refresh();
       return () => {
-        revision++;
+        snapshots.reset();
         stop();
       };
     },

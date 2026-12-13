@@ -1,3 +1,4 @@
+import { EdgeCallFailure } from "@usespice/rpc";
 import { Fragment, useEffect, useState } from "react";
 import { useStoreHandle } from "@usespice/react";
 import { ArrowUpRight, File, GitCommitHorizontal, Plus } from "lucide-react";
@@ -17,9 +18,8 @@ import {
 import { InlineReviewButton, InlineReviewDraft, ReviewThread } from "./PullReviewInline";
 
 export function requestError(error: unknown) {
-  return error instanceof Error
-    ? error.message.replace(/^edge\/[a-z-]+: /, "")
-    : "GitHub request failed";
+  if (error instanceof EdgeCallFailure) return error.detail;
+  return error instanceof Error ? error.message : "GitHub request failed";
 }
 
 export function Stats({ added, removed }: { added: number; removed: number }) {

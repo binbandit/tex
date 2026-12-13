@@ -2,7 +2,7 @@
 
 ## Runtime
 
-[Spice](https://github.com/binbandit/spice) connects the native engine and the interface. The `agents` edge trusts only the main window, validates calls and emits change notifications and byte-offset text deltas. The React store refreshes snapshots on observation or gaps, drops stale replies and tracks the selected task. The Rust engine owns execution, approvals and encrypted persistence. Direct model access is separate from CLI authentication.
+[Spice](https://github.com/binbandit/spice) connects the native engine and the interface. The `agents` edge trusts only the main window, validates calls and emits change notifications and byte-offset text deltas. The [pinned runtime](../vendor/spice/README.md) uses Spice resources for loading snapshots. An explicit chat or inbox selection supersedes a pending read. Background notifications and stream gaps call `invalidate()` so the current read can finish and a burst requests one follow-up. The store displays the last good snapshot while the next one loads. Tex still checks the stream ID and UTF-8 byte offset and preserves text that arrived after the snapshot was taken. Acknowledged plugin settings apply synchronously so the next prompt can use the chosen roles before a background refresh arrives. The Rust engine owns execution, approvals and encrypted persistence. Direct model access is separate from CLI authentication.
 
 Tex records each task locally. The provider owns the CLI session and Tex saves its session ID so the next turn can resume it. Each invocation runs in its own process. All adapters report messages, text deltas, tool activity, approvals, usage and notices through the same interface.
 
@@ -37,6 +37,10 @@ The [review popover](submit-review.png) collects a decision, summary and pending
 Tex checks for `.cursor-plugin/plugin.json`, `.claude-plugin/plugin.json` and `plugin.json` in that order. It reads the root skill, standard component directories and explicit manifest paths. The installer saves a snapshot of the documents in the encrypted database. A project installation is scoped to the selected folder on this Mac.
 
 The [pstack test fixture](https://github.com/cursor/plugins/tree/67f6abcbeaa4b549c30f7fd7074424b3f747dcab/pstack) contains 60 skills and two roles. Tests cover virtual paths, setup and the worker brief using a simulated CLI.
+
+## Chat tools
+
+The right-hand toolbar button and Cmd-Option-B hide both the quick links and any expanded tool. Tex remembers this per chat until the window closes. On narrower windows the same control opens a tool directly.
 
 ## Previews
 
