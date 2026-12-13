@@ -1,0 +1,43 @@
+{
+  "name": "tex-agents",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "web": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "build": "bun run typecheck && vite build",
+    "desktop": "tauri build --bundles app",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --deny-warnings src tests && cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings",
+    "test": "bun test src && cargo test --manifest-path src-tauri/Cargo.toml --workspace",
+    "test:ui": "bun run build && bun tests/desktop.ts"
+  },
+  "dependencies": {
+    "@fontsource/geist-mono": "^5.3.1",
+    "@fontsource/inter": "^5.3.2",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@usespice/core": "^0.1.3",
+    "@usespice/react": "^0.1.3",
+    "@usespice/rpc": "^0.1.3",
+    "@usespice/transport-tauri": "^0.1.3",
+    "lucide-react": "^1.91.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
+    "@types/bun": "^1.4.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "playwright": "^1.66.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}
