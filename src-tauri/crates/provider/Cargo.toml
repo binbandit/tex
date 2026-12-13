@@ -1,0 +1,16 @@
+[package]
+name = "tex-provider"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+zeroize = "1"
+anyhow = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "test-util"] }
