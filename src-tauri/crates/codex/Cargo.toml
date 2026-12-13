@@ -1,0 +1,17 @@
+[package]
+name = "tex-codex"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+serde_json = "1"
+tex-protocol = { path = "../protocol" }
+tokio = { version = "1", features = ["process", "macros", "io-util", "time", "rt", "sync"] }
+tokio-util = { version = "0.7", features = ["codec"] }
+
+[dev-dependencies]
+tempfile = "3"
+rustix = { version = "1", features = ["process"] }

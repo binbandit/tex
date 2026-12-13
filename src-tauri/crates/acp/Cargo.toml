@@ -1,0 +1,12 @@
+[package]
+name = "tex-acp"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+tex-protocol = {path="../protocol"}
+tokio = {version="1",features=["process","rt","io-util","time","macros","sync"]}
+tokio-util = "0.7"
