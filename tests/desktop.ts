@@ -6,6 +6,7 @@ import { verifyScaling, verifyTeam } from "./team";
 import { verifyInbox } from "./inbox";
 import { verifyPlugins } from "./plugins";
 import { verifyPulls } from "./pulls";
+import { verifyStartup } from "./startup";
 
 const browser = process.argv.includes("--webkit")
   ? await webkit.launch()
@@ -207,6 +208,7 @@ try {
   });
   const url = server.resolvedUrls?.local[0];
   assert(url);
+  await verifyStartup(await browser.newPage(), url);
   await page.goto(url);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Inbox").waitFor();

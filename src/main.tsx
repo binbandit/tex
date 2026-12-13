@@ -16,30 +16,31 @@ import "@/app/app.css";
 import "@/app/workspace.css";
 
 const root = createRoot(document.getElementById("root")!);
-// `bun run web` serves the UI without the Rust core, so every call explains how to run agents.
+const previewNotice = "Web preview only. Launch the desktop app with bun run dev.";
+
 function webPorts(): Ports {
-  const unavailable = () =>
-    Promise.reject(new Error("Agents need the desktop app. Launch it with bun run dev."));
+  const unavailable = () => Promise.reject(new Error(previewNotice));
   return {
     client: bridgeEdge(agents, { invoke: unavailable, on: () => () => {} }),
     folder: unavailable,
     files: unavailable,
   };
 }
+
 async function boot() {
-  const ports: Ports =
-    "__TAURI_INTERNALS__" in window
-      ? {
-          client: bridgeEdge(agents, await connectTauri()),
-          folder: () => open({ directory: true, title: "Choose a project for Tex" }),
-          files: (defaultPath) =>
-            open({ multiple: true, defaultPath, title: "Attach project files" }),
-        }
-      : webPorts();
+  const desktop = "__TAURI_INTERNALS__" in window;
+  const ports: Ports = desktop
+    ? {
+        client: bridgeEdge(agents, await connectTauri()),
+        folder: () => open({ directory: true, title: "Choose a project for Tex" }),
+        files: (defaultPath) =>
+          open({ multiple: true, defaultPath, title: "Attach project files" }),
+      }
+    : webPorts();
   const stores = createStores([agentStore], ports);
   root.render(
     <StoresProvider stores={stores}>
-      <App />
+      <App previewNotice={desktop ? undefined : previewNotice} />
     </StoresProvider>,
   );
 }

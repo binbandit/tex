@@ -159,6 +159,7 @@ function Repository({
         onClick={async () => {
           const dir = await actions.folder();
           if (dir) choose(dir);
+          else if (dir === undefined) setMessage(actions.failure.get());
         }}
       >
         <Folder size={13} /> Choose project folder…
