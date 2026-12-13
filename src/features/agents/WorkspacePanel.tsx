@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from "react";
+import { useState, useSyncExternalStore, type ComponentProps } from "react";
 import { File, Info, Maximize2, Minimize2, PanelRight, Plus, Diff, Search } from "lucide-react";
 import type { Task } from "@/edges/agents";
 import { basename } from "@/features/agents/Sidebar";
@@ -20,10 +20,38 @@ type Props = Review &
   FileContext & {
     dismissFind?: () => void;
     tab: ToolTab;
-    open: (tab: ToolTab | null) => void;
+    open: (tab: ToolTab) => void;
+    close: () => void;
     task?: Task;
     branch: string | null;
   };
+
+const railSpace = window.matchMedia("(width > 1090px)");
+function subscribeRailSpace(update: () => void) {
+  railSpace.addEventListener("change", update);
+  return () => railSpace.removeEventListener("change", update);
+}
+
+export function useRailSpace() {
+  return useSyncExternalStore(subscribeRailSpace, () => railSpace.matches);
+}
+
+export function WorkspaceToggle({ expanded, toggle }: { expanded: boolean; toggle: () => void }) {
+  const label = expanded ? "Hide Apps Panel" : "Show Apps Panel";
+  return (
+    <button
+      type="button"
+      className="icon-btn"
+      aria-label={label}
+      aria-keyshortcuts="Alt+Meta+B"
+      aria-expanded={expanded}
+      title={label + " (⌥⌘B)"}
+      onClick={toggle}
+    >
+      <PanelRight size={16} />
+    </button>
+  );
+}
 
 export function WorkspaceRail({
   task,
@@ -57,6 +85,7 @@ export function WorkspaceRail({
 export function WorkspacePanel({
   tab,
   open,
+  close,
   task,
   branch,
   changes,
@@ -168,15 +197,7 @@ export function WorkspacePanel({
         >
           {large ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
         </button>
-        <button
-          className="icon-btn"
-          aria-label="Toggle changes"
-          aria-expanded
-          title="Close panel"
-          onClick={() => open(null)}
-        >
-          <PanelRight size={16} />
-        </button>
+        <WorkspaceToggle expanded toggle={close} />
       </div>
       {dismissFind && tab === "Changes" && <FindBar scope="changes" close={dismissFind} />}
       {tab === "Files" ? (

@@ -14,7 +14,6 @@ import {
   Laptop,
   Network,
   PanelLeft,
-  PanelRight,
   Plus,
   ShieldCheck,
   Square,
@@ -30,7 +29,13 @@ import type {
   Subagent,
 } from "@/edges/agents";
 import { agentStore } from "@/features/agents/store";
-import { WorkspacePanel, WorkspaceRail, type ToolTab } from "@/features/agents/WorkspacePanel";
+import {
+  WorkspacePanel,
+  WorkspaceRail,
+  WorkspaceToggle,
+  useRailSpace,
+  type ToolTab,
+} from "@/features/agents/WorkspacePanel";
 import { FindBar } from "@/features/agents/FindBar";
 import { RecentChats } from "@/features/agents/RecentChats";
 import { Timeline } from "@/features/agents/Timeline";
@@ -111,6 +116,9 @@ export function App() {
   const [find, setFind] = useState<"chat" | "changes">();
   const [tool, setTool] = useState<ToolTab | null>(null);
   const lastTool = useRef<ToolTab>("Changes");
+  const [hiddenRails, setHiddenRails] = useState<Record<string, boolean>>({});
+  const hasRailSpace = useRailSpace();
+  const showRail = !!task && !tool && hasRailSpace && !hiddenRails[id];
   const [recent, switchRecent] = useState<{ items: Task[]; initial: number }>();
   const [searchTab, setSearchTab] = useState<SearchTab>("All");
   const [page, setPage] = useState<"chat" | "customize" | "inbox" | "pulls">("chat");
@@ -186,7 +194,7 @@ export function App() {
     setOverride(undefined);
     setMenu(null);
     setPanel(null);
-    if (!next && tool === "Chat info") setTool(null);
+    if (next ? hiddenRails[next.id] : tool === "Chat info") setTool(null);
     requestAnimationFrame(() => input.current?.focus());
   }
   function go(direction: number) {
@@ -344,6 +352,20 @@ export function App() {
     if (next) lastTool.current = next;
     setTool(next);
   }
+  function hideWorkspace() {
+    if (task) setHiddenRails((hidden) => ({ ...hidden, [id]: true }));
+    openTool(null);
+    input.current?.focus();
+  }
+  function toggleWorkspace() {
+    if (!overlay && (tool || showRail)) return hideWorkspace();
+    if (task && hasRailSpace) {
+      setHiddenRails((hidden) => ({ ...hidden, [id]: false }));
+      openTool(null);
+    } else {
+      openTool(!task && lastTool.current === "Chat info" ? "Changes" : lastTool.current);
+    }
+  }
   function pick(agent: Agent, g?: Gateway, model = defaults[agent] ?? "") {
     if (task) return;
     setPreferred({ agent, model, gateway: g?.id ?? "" });
@@ -485,13 +507,7 @@ export function App() {
       case "Toggle Sidebar":
         return setSidebar((v) => !v);
       case "Toggle Apps Panel":
-        return openTool(
-          tool && !overlay
-            ? null
-            : lastTool.current === "Chat info" && !task
-              ? "Changes"
-              : lastTool.current,
-        );
+        return toggleWorkspace();
       case "Review Changes":
         return openTool("Changes");
       case "Browse Files":
@@ -565,7 +581,7 @@ export function App() {
         else if (find) {
           setFind(undefined);
           focusComposer();
-        } else if (tool) openTool(null);
+        } else if (tool || showRail) hideWorkspace();
         return;
       }
       if (!e.metaKey && !e.ctrlKey && !e.altKey) return;
@@ -583,9 +599,9 @@ export function App() {
       } else if (key === "⌥ ⌘ ." && head) {
         setPage("chat");
         toggle("branch");
-      } else if (key === "⌘ W" && (overlay || tool)) {
+      } else if (key === "⌘ W" && (overlay || tool || showRail)) {
         if (overlay) setPage("chat");
-        else openTool(null);
+        else hideWorkspace();
       } else if (!overlay && (key === "⌃ C" || key === "⇧ ⌘ Backspace") && busy) {
         if (!e.repeat) void actions.interrupt(id);
       } else if (key === "⌥ ↓" || key === "⌥ ⌘ ↓") moveChat(1);
@@ -933,17 +949,7 @@ export function App() {
               </div>
             )}
           </div>
-          {!tool && (
-            <button
-              className="icon-btn"
-              aria-label="Toggle changes"
-              title="Changes (⌘E)"
-              aria-expanded={false}
-              onClick={() => openTool("Changes")}
-            >
-              <PanelRight size={16} />
-            </button>
-          )}
+          {!tool && <WorkspaceToggle expanded={showRail} toggle={toggleWorkspace} />}
         </header>
         <div className="chat-workspace">
           <div className={"canvas-center" + (id ? " has-messages" : "")}>
@@ -1193,7 +1199,7 @@ export function App() {
               )}
             </div>
           </div>
-          {task && !tool && <WorkspaceRail task={task} changes={changes} open={openTool} />}
+          {showRail && <WorkspaceRail task={task} changes={changes} open={openTool} />}
         </div>
       </main>
       {!overlay && tool && (
@@ -1203,6 +1209,7 @@ export function App() {
           branch={head}
           tab={tool}
           open={openTool}
+          close={hideWorkspace}
           root={root}
           choose={choose}
           attached={draft.files}

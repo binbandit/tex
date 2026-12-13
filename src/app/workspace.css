@@ -407,9 +407,6 @@
   text-align: right;
 }
 @media (max-width: 1090px) {
-  .workspace-rail {
-    display: none;
-  }
   .workspace-panel:not(.expanded) {
     position: fixed;
     right: 0;

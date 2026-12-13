@@ -379,6 +379,43 @@ try {
     mode: "chat",
     files: [],
   });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const rail = page.getByLabel("Chat tools", { exact: true });
+  const workspace = page.getByLabel("Workspace panel", { exact: true });
+  const chatColumn = page.locator(".canvas-center");
+  const chatWidth = () => chatColumn.evaluate((el) => el.clientWidth);
+  await rail.waitFor();
+  const initial = await chatWidth();
+  await composer.fill("Preserve this follow-up");
+  await button("Hide Apps Panel").click();
+  await rail.waitFor({ state: "hidden" });
+  assert((await chatWidth()) > initial);
+  await page.keyboard.press("Alt+Meta+b");
+  await rail.getByRole("button", { name: "Files" }).click();
+  await workspace.getByRole("button", { name: "Hide Apps Panel" }).click();
+  await workspace.waitFor({ state: "hidden" });
+  assert.equal(
+    await rail.isVisible(),
+    false,
+    "Closing the workspace should give the full column back to chat",
+  );
+  await page.setViewportSize({ width: 800, height: 640 });
+  await button("Show Apps Panel").click();
+  await workspace.getByRole("button", { name: "Files", pressed: true }).waitFor();
+  await page.getByTitle("Expand panel").click();
+  await button("Hide Apps Panel").click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.keyboard.press("Meta+n");
+  await page.keyboard.press("Meta+1");
+  await page.locator(".thread-row.active").waitFor();
+  await button("Show Apps Panel").click();
+  await rail.getByRole("button", { name: "Chat info" }).click();
+  await page.keyboard.press("Alt+Meta+b");
+  await workspace.waitFor({ state: "hidden" });
+  assert(!(await rail.isVisible()));
+  assert.equal(await composer.inputValue(), "Preserve this follow-up");
+  await composer.fill("");
+  await page.setViewportSize({ width: 800, height: 640 });
   await page.keyboard.press("Meta+f");
   const find = page.getByLabel("Find in Chat");
   await find.fill("private");
