@@ -1,0 +1,18 @@
+[package]
+name = "tex-gateway"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+tex-tools = { path = "../tools" }
+tex-protocol = { path = "../protocol" }
+tex-provider = { path = "../provider" }
+tokio = { version="1", features = ["rt","macros","sync","time"] }
+tokio-util = "0.7"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version="1", features = ["io-util","net"] }
