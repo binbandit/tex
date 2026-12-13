@@ -1,0 +1,8 @@
+node_modules/
+dist/
+target/
+src-tauri/crates/*/Cargo.lock
+src-tauri/gen/
+.env
+.env.*
+.DS_Store

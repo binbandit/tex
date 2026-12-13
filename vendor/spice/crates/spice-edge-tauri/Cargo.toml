@@ -1,0 +1,29 @@
+[package]
+name = "spice-edge-tauri"
+description = "Serves Spice RPC edges to Tauri webviews: one ordered channel per webview."
+readme = "README.md"
+keywords = ["spice", "tauri", "rpc", "ipc"]
+categories = ["gui", "asynchronous"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+# Tauri finds a plugin's permissions through this key.
+links = "tauri-plugin-spice"
+
+[dependencies]
+anyhow.workspace = true
+spice-edge.workspace = true
+serde.workspace = true
+tauri.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[build-dependencies]
+tauri-plugin.workspace = true
+
+[lints]
+workspace = true

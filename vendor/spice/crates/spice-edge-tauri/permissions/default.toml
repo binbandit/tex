@@ -1,0 +1,5 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "Lets a webview connect its channel to the core and post call frames: everything `@usespice/transport-tauri` needs."
+permissions = ["allow-connect", "allow-post"]
