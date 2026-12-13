@@ -1,0 +1,45 @@
+<svg id="tex-mac-icon-graphite" class="mac-icon-svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tex Mac app icon in Graphite finish: brushed warm ivory cowboy bandit with black eyes on a graphite-black rounded tile">
+            <defs>
+              <linearGradient id="tex-graphite-tile-grad" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#2D2E32" />
+                <stop offset="55%" stop-color="#1B1C1F" />
+                <stop offset="100%" stop-color="#101113" />
+              </linearGradient>
+              <linearGradient id="tex-graphite-tile-sheen" x1="512" y1="100" x2="512" y2="420" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.12" />
+                <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+              </linearGradient>
+              <linearGradient id="tex-graphite-hat-grad" x1="512" y1="255" x2="512" y2="545" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#F5F2EB" />
+                <stop offset="100%" stop-color="#DDD6C9" />
+              </linearGradient>
+              <linearGradient id="tex-graphite-face-grad" x1="512" y1="450" x2="512" y2="742" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#EAE5DC" />
+                <stop offset="100%" stop-color="#D4CEC2" />
+              </linearGradient>
+              <filter id="tex-graphite-char-shadow" x="100" y="100" width="824" height="824" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+                <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#000000" flood-opacity="0.55" />
+              </filter>
+            </defs>
+
+            <!-- 824px macOS squircle tile with 100px transparent outer margin -->
+            <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tex-graphite-tile-grad)" />
+            <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tex-graphite-tile-sheen)" />
+            <rect x="102" y="102" width="820" height="820" rx="183" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="4" />
+
+            <!-- Wild West Bandit Character (Cowboy Hat + Two Eyes) -->
+            <g filter="url(#tex-graphite-char-shadow)">
+              <!-- Bandit Face / Mask -->
+              <path d="M352 475C352 440 672 440 672 475V578C672 678 606 742 512 742C418 742 352 678 352 578V475Z" fill="url(#tex-graphite-face-grad)" />
+
+              <!-- Cowboy Hat Crown & Curved Brim -->
+              <path d="M376 462L404 304C409 276 432 258 460 264C482 269 496 286 512 286C528 286 542 269 564 264C592 258 615 276 620 304L648 462C714 456 766 436 786 410C794 400 808 408 803 421C778 486 672 526 512 526C352 526 246 486 221 421C216 408 230 400 238 410C258 436 310 456 376 462Z" fill="url(#tex-graphite-hat-grad)" />
+
+              <!-- Subtle Hatband -->
+              <path d="M380 442C422 454 466 460 512 460C558 460 602 454 644 442L648 462C604 474 558 480 512 480C466 480 420 474 376 462L380 442Z" fill="#B8B0A2" />
+
+              <!-- Two Expressive Bandit Eyes -->
+              <path d="M402 572C402 549 419 532 441 534C463 536 478 555 478 578C478 602 461 620 440 620C419 620 402 601 402 572Z" fill="#141416" />
+              <path d="M622 572C622 549 605 532 583 534C561 536 546 555 546 578C546 602 563 620 584 620C605 620 622 601 622 572Z" fill="#141416" />
+            </g>
+          </svg>
