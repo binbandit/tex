@@ -53,6 +53,7 @@ export function Customize({
 }: Props) {
   const actions = useStoreHandle(agentStore);
   const { agents, gateways } = useStoreValue(actions.value);
+  const failure = useStoreValue(actions.failure);
   const [tab, select] = useState<Category>(pluginSource !== undefined ? "Plugins" : "Agents");
   const [query, search] = useState("");
   const local = tab === "Skills" || tab === "Rules";
@@ -165,6 +166,7 @@ export function Customize({
             />
           ) : (
             <>
+              {failure && <div role="alert">{failure}</div>}
               <div className="custom-heading">
                 <span>
                   {tab === "Agents"

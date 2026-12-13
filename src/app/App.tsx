@@ -79,7 +79,7 @@ function fitComposer(node: HTMLTextAreaElement) {
   node.style.height = node.scrollHeight + "px";
 }
 
-export function App() {
+export function App({ previewNotice }: { previewNotice?: string }) {
   const actions = useStoreHandle(agentStore);
   const {
     tasks,
@@ -165,7 +165,14 @@ export function App() {
     setRenaming(target);
     setPanel(p);
   }
+  function blockedInPreview() {
+    if (!previewNotice) return false;
+    setMenu(null);
+    actions.failure.set(previewNotice);
+    return true;
+  }
   function openGateway(g: Gateway | null) {
+    if (blockedInPreview()) return;
     setPage("chat");
     setEditing(g);
     show("Gateway");
@@ -413,6 +420,7 @@ export function App() {
         if (component.readOnly) turnPermission = "read";
       }
     }
+    if (blockedInPreview()) return;
     setMenu(null);
     if (direct ? !connected : !agents.some((a) => a.agent === choice.agent && a.path)) {
       show("Settings");
