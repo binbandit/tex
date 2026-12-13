@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import type { Page } from "playwright";
-import type { Pull, PullFile, PullDetail, PullPage } from "@/edges/pulls";
+import type { Pull, PullFile, PullDetail, PullPage, PullReviewRequest } from "@/edges/pulls";
+
+const head = "0123456789abcdef0123456789abcdef01234567";
 
 export async function verifyPulls(page: Page, url: string) {
   page.setDefaultTimeout(7000);
@@ -9,7 +11,7 @@ export async function verifyPulls(page: Page, url: string) {
   await page.route("**/*", (route) =>
     new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort(),
   );
-  await page.addInitScript(() => {
+  await page.addInitScript((head) => {
     const createdAt = new Date(Date.now() - 12 * 60000).toISOString();
     const author = { login: "maya" };
     function pull(
@@ -33,7 +35,7 @@ export async function verifyPulls(page: Page, url: string) {
         additions: 148,
         deletions: 34,
         checks: "SUCCESS",
-        oid: "ed102ac",
+        oid: head,
         mergeable: "MERGEABLE",
         reviewDecision: "APPROVED",
         ...overrides,
@@ -102,7 +104,7 @@ export async function verifyPulls(page: Page, url: string) {
     const activity = { author, createdAt, bodyText: "Updated cache tests." };
     const detail: PullDetail = {
       number: 418,
-      headRefOid: "ed102ac",
+      headRefOid: head,
       changedFiles: 2,
       bodyText:
         "Reuses workspace settings when a follow-up starts. Each workspace has its own cache, which is cleared on the next settings change.",
@@ -124,8 +126,18 @@ export async function verifyPulls(page: Page, url: string) {
           {
             path: "tests/settings.test.ts",
             line: 4,
+            diffSide: "RIGHT",
             isResolved: false,
-            comments: { totalCount: 1, nodes: [activity] },
+            isOutdated: false,
+            comments: {
+              totalCount: 1,
+              nodes: [
+                {
+                  ...activity,
+                  url: "https://github.com/sample/ledger-api/pull/418#discussion_r42",
+                },
+              ],
+            },
           },
         ],
       },
@@ -164,7 +176,7 @@ export async function verifyPulls(page: Page, url: string) {
             frames: {
               id: number;
               ch: string;
-              p: { repo: string; number: number; cursor: string };
+              p: PullReviewRequest & { cursor: string; page: number };
             }[];
           },
         ) {
@@ -200,9 +212,31 @@ export async function verifyPulls(page: Page, url: string) {
                   pageInfo: { hasNextPage: !p.cursor, endCursor: p.cursor ? null : "more" },
                 } satisfies PullPage;
               else if (action === "pullDetail") value = { ...detail, number: p.number };
-              else if (action === "pullFiles")
+              else if (action === "pullFiles") {
+                if (p.head !== head) throw Error("Expected a full displayed head SHA");
                 value = p.number === 418 ? files : [{ ...files[1], path: "other.md", patch: null }];
-              else if (action === "openPull") {
+              } else if (action === "submitPullReview") {
+                document.body.dataset.reviewRequest = JSON.stringify(p);
+                if (document.body.dataset.remoteHead !== p.head) {
+                  port.onmessage([
+                    {
+                      k: "reply",
+                      id,
+                      ok: true,
+                      v: {
+                        ok: false,
+                        failure: {
+                          code: "edge/handler-failed",
+                          detail:
+                            "The pull request head changed. Refresh to review the latest revision.",
+                        },
+                      },
+                    },
+                  ]);
+                  continue;
+                }
+                value = null;
+              } else if (action === "openPull") {
                 document.body.dataset.open = String(p.number);
                 value = null;
               } else throw Error("Unexpected call " + action);
@@ -212,7 +246,7 @@ export async function verifyPulls(page: Page, url: string) {
         },
       },
     });
-  });
+  }, head);
   await page.goto(url);
   const btn = (name: string) => page.getByRole("button", { name, exact: true });
   const composer = page.getByLabel("Prompt composer");
@@ -280,13 +314,115 @@ export async function verifyPulls(page: Page, url: string) {
   await page.getByRole("menuitem", { name: "Copy URL" }).waitFor();
   await page.keyboard.press("Escape");
   await details.getByText("src/workspace/settings.ts").waitFor();
-  await details.getByRole("button", { name: "Add to Chat" }).click();
+  const reviewButton = btn("Review pull request");
+  const review = page.getByRole("dialog", { name: "Review pull request" });
+  const summary = review.getByRole("textbox", { name: "Summary" });
+  for (const [side, text] of [
+    ["old", "Keep this guard."],
+    ["new", "Cover the cached path."],
+  ]) {
+    const location = "src/workspace/settings.ts:39 (" + side + ")";
+    await btn("Add inline comment on " + location).press("Enter");
+    const input = page.getByRole("textbox", { name: "Inline comment on " + location });
+    if (side === "old") {
+      await input.press("Escape");
+      await btn("Add inline comment on " + location).click();
+    }
+    await input.fill(text ?? "");
+    if (side === "old") await input.press("Meta+Enter");
+    else await btn("Add comment").click();
+  }
+  await page.setViewportSize({ width: 760, height: 560 });
+  await reviewButton.click();
+  assert(
+    await review.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= innerWidth;
+    }),
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await summary.fill("Please add a regression test.");
+  await page.keyboard.press("Escape");
+  await search.fill("#416");
+  await reviewButton.click();
+  assert.equal(await summary.inputValue(), "");
+  await review.getByRole("radio", { name: "Request changes" }).check();
+  assert(await btn("Submit").isDisabled());
+  await review.getByRole("radio", { name: "Approve" }).check();
+  assert(await btn("Submit").isEnabled());
+  await btn("Discard review").click();
+  const discard = page.getByRole("dialog", { name: "Discard review?", exact: true });
+  await discard.getByRole("button", { name: "Cancel" }).click();
+  assert(await review.getByRole("radio", { name: "Approve" }).isChecked());
+  await btn("Discard review").click();
+  await discard.getByRole("button", { name: "Discard review" }).click();
+  await reviewButton.click();
+  assert(await review.getByRole("radio", { name: "Comment", exact: true }).isChecked());
+  await page.keyboard.press("Escape");
+  await search.fill("#418");
+  await reviewButton.click();
+  assert.equal(await summary.inputValue(), "Please add a regression test.");
+  await btn("Submit").click();
+  await review
+    .getByText("https://github.com/sample/ledger-api/pull/418", { exact: true })
+    .waitFor();
+  await review.getByText(head, { exact: true }).waitFor();
+  await review.getByText("Comment", { exact: true }).waitFor();
+  await review.getByText("src/workspace/settings.ts:39 (old)", { exact: true }).waitFor();
+  assert.equal(await page.locator("body").getAttribute("data-review-request"), null);
+  await review.getByRole("button", { name: "Back", exact: true }).click();
+  assert.equal(await summary.inputValue(), "Please add a regression test.");
+  await btn("Submit").click();
+  await btn("Confirm and send").click();
+  await review
+    .getByRole("alert")
+    .filter({ hasText: /head changed/ })
+    .waitFor();
+  assert.equal(await summary.inputValue(), "Please add a regression test.");
+  const submitted = await page.locator("body").getAttribute("data-review-request");
+  assert(submitted);
+  assert.deepEqual(JSON.parse(submitted), {
+    repo: "sample/ledger-api",
+    number: 418,
+    head,
+    decision: "COMMENT",
+    body: "Please add a regression test.",
+    comments: [
+      { path: "src/workspace/settings.ts", line: 39, side: "LEFT", body: "Keep this guard." },
+      {
+        path: "src/workspace/settings.ts",
+        line: 39,
+        side: "RIGHT",
+        body: "Cover the cached path.",
+      },
+    ],
+  } satisfies PullReviewRequest);
+  await page
+    .locator("body")
+    .evaluate((body, sha) => body.setAttribute("data-remote-head", sha), head);
+  await btn("Submit").click();
+  await btn("Confirm and send").click();
+  await details.getByRole("status").filter({ hasText: "Review sent to GitHub." }).waitFor();
+  await reviewButton.click();
+  assert.equal(await summary.inputValue(), "");
+  assert.equal(await details.getByText("Keep this guard.", { exact: true }).count(), 0);
+  await page.keyboard.press("Escape");
+  await details.locator(".detail-actions").getByRole("button", { name: "Add to Chat" }).click();
   assert.equal(
     await composer.inputValue(),
     "Check this https://github.com/sample/ledger-api/pull/418",
   );
+  await page.keyboard.press("Meta+Shift+r");
+  await input.waitFor();
+  await btn("Load pull requests").click();
+  await page.getByRole("tab", { name: /Reviews/ }).click();
+  await details.locator(".inline-thread-wrap").getByRole("button", { name: "Add to Chat" }).click();
+  assert.equal(
+    await composer.inputValue(),
+    "Check this https://github.com/sample/ledger-api/pull/418 https://github.com/sample/ledger-api/pull/418#discussion_r42",
+  );
   assert.deepEqual(errors, []);
   console.log(
-    "Verified explicit PR loading, review tabs, paging, filter, detail navigation and draft handoff.",
+    "Verified PR navigation, review drafts and inline anchors, confirmed submission, stale-head recovery, and chat handoff.",
   );
 }

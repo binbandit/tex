@@ -7,7 +7,6 @@ import {
   Copy,
   Folder,
   GitPullRequest,
-  Lock,
   PanelLeft,
   PanelRight,
   Plus,
@@ -423,9 +422,9 @@ export default function PullRequests({
           )}
         </div>
         <div className="topbar-right">
-          <span className="readonly-pill">
-            <Lock size={11} />
-            GitHub · Read-only
+          <span className="github-pill">
+            <GitPullRequest size={11} />
+            GitHub CLI
           </span>
           {repo && (
             <>
@@ -597,11 +596,11 @@ export default function PullRequests({
           </div>
           {details && current && (
             <PullDetail
-              key={repo + "#" + current.number}
+              key={`${repo}#${current.number}@${current.oid ?? ""}`}
               repo={repo}
               pull={current}
               disabled={disabled}
-              add={() => add(url(current.number))}
+              addToChat={add}
               open={() => void open(current.number)}
             />
           )}

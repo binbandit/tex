@@ -1,9 +1,20 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useStoreHandle } from "@usespice/react";
 import { ArrowUpRight, File, GitCommitHorizontal, Plus } from "lucide-react";
 import { agentStore } from "@/features/agents/store";
 import { elapsed } from "@/features/agents/Timeline";
-import type { Pull, PullFile, PullDetail as Detail } from "@/edges/pulls";
+import type { Pull, PullFile, PullDetail as Detail, PullReviewThread } from "@/edges/pulls";
+import { PullReview } from "./PullReview";
+import {
+  inlineLimit,
+  readReviewDraft,
+  sameLocation,
+  updateReviewDraft,
+  useReviewDraft,
+  type ReviewDraft,
+  type ReviewLocation,
+} from "./PullReviewDraft";
+import { InlineReviewButton, InlineReviewDraft, ReviewThread } from "./PullReviewInline";
 
 export function requestError(error: unknown) {
   return error instanceof Error
@@ -20,28 +31,118 @@ export function Stats({ added, removed }: { added: number; removed: number }) {
   );
 }
 
-function Patch({ patch }: { patch: string }) {
-  let before = 0,
-    after = 0;
+type DiffReview = {
+  draft: ReviewDraft;
+  editable: boolean;
+  edit: (draft: ReviewDraft) => void;
+};
+type ThreadActions = {
+  pullUrl: string;
+  addToChat: (url: string) => void;
+  disabled: boolean;
+};
+
+function Patch({
+  patch,
+  path,
+  review,
+  threads,
+  actions,
+}: {
+  patch: string;
+  path: string;
+  review: DiffReview;
+  threads: PullReviewThread[];
+  actions: ThreadActions;
+}) {
+  let before = 0;
+  let after = 0;
+  let beforeEnd = 0;
+  let afterEnd = 0;
   const lines = patch.split("\n", 2001);
+  const { draft, editable, edit } = review;
   return (
     <div className="diff-body" tabIndex={0}>
       {lines.slice(0, 2000).map((line, i) => {
-        const match = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+        const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
         if (match) {
           before = Number(match[1]);
-          after = Number(match[2]);
+          beforeEnd = before + Number(match[2] ?? 1);
+          after = Number(match[3]);
+          afterEnd = after + Number(match[4] ?? 1);
         }
-        const hunk = !!match || line.startsWith("\\");
-        const sign = hunk ? "" : line[0];
+        const sign = line[0];
+        const hunk = sign !== " " && sign !== "+" && sign !== "-";
+        if (!line && i === lines.length - 1) return null;
         const kind = hunk ? "hunk" : sign === "+" ? "add" : sign === "-" ? "del" : "ctx";
+        const oldLine = !hunk && sign !== "+" && before < beforeEnd ? before++ : undefined;
+        const newLine = !hunk && sign !== "-" && after < afterEnd ? after++ : undefined;
+        const location: ReviewLocation | undefined = newLine
+          ? { path, side: "RIGHT", line: newLine }
+          : sign === "-" && oldLine
+            ? { path, side: "LEFT", line: oldLine }
+            : undefined;
+        const saved = location && draft.comments.find((comment) => sameLocation(comment, location));
+        const editor =
+          location && draft.editor && sameLocation(draft.editor, location)
+            ? draft.editor
+            : undefined;
+        const here = location
+          ? threads.filter(
+              (thread) => thread.line === (thread.diffSide === "LEFT" ? oldLine : newLine),
+            )
+          : [];
         return (
-          <div key={i} className={"diff-line " + kind}>
-            <span className="diff-ln">{!hunk && sign !== "+" && before++}</span>
-            <span className="diff-ln">{!hunk && sign !== "-" && after++}</span>
-            <span className="diff-sign">{sign}</span>
-            <span className="diff-code">{hunk ? line : line.slice(1)}</span>
-          </div>
+          <Fragment key={i}>
+            <div className={"diff-line " + kind}>
+              <span className="diff-ln">{oldLine}</span>
+              <span className="diff-ln">{newLine}</span>
+              {location &&
+              editable &&
+              !draft.editor &&
+              (saved || draft.comments.length < inlineLimit) ? (
+                <InlineReviewButton
+                  location={location}
+                  existing={!!saved}
+                  open={() => edit({ ...draft, editor: saved ?? { ...location, body: "" } })}
+                />
+              ) : (
+                <span className="diff-comment-gutter" />
+              )}
+              <span className="diff-sign">{hunk ? "" : sign}</span>
+              <span className="diff-code">{hunk ? line : line.slice(1)}</span>
+            </div>
+            {here.map((thread, index) => (
+              <ReviewThread key={index} thread={thread} {...actions} />
+            ))}
+            {location && (saved || editor) && (
+              <InlineReviewDraft
+                editor={editor}
+                comment={saved}
+                sending={!editable}
+                onEdit={(body) => editor && edit({ ...draft, editor: { ...editor, body } })}
+                onSave={() =>
+                  editor &&
+                  edit({
+                    ...draft,
+                    editor: undefined,
+                    comments: saved
+                      ? draft.comments.map((comment) =>
+                          comment === saved ? { ...editor, body: editor.body.trim() } : comment,
+                        )
+                      : [...draft.comments, { ...editor, body: editor.body.trim() }],
+                  })
+                }
+                onCancel={() => edit({ ...draft, editor: undefined })}
+                onRemove={() =>
+                  edit({
+                    ...draft,
+                    comments: draft.comments.filter((comment) => comment !== saved),
+                  })
+                }
+              />
+            )}
+          </Fragment>
         );
       })}
       {lines.length > 2000 && (
@@ -51,7 +152,19 @@ function Patch({ patch }: { patch: string }) {
   );
 }
 
-function FileCard({ file, initial }: { file: PullFile; initial: boolean }) {
+function FileCard({
+  file,
+  initial,
+  review,
+  threads,
+  actions,
+}: {
+  file: PullFile;
+  initial: boolean;
+  review: DiffReview;
+  threads: PullReviewThread[];
+  actions: ThreadActions;
+}) {
   const [expanded, setExpanded] = useState(initial);
   return (
     <section className="surface-card">
@@ -71,7 +184,7 @@ function FileCard({ file, initial }: { file: PullFile; initial: boolean }) {
       </button>
       {expanded &&
         (file.patch ? (
-          <Patch patch={file.patch} />
+          <Patch patch={file.patch} path={file.path} {...{ review, threads, actions }} />
         ) : (
           <div className="list-row row-sub">No text patch returned. View this file on GitHub.</div>
         ))}
@@ -89,7 +202,15 @@ function readable(value: string) {
   return value.toLowerCase().replaceAll("_", " ");
 }
 
-function Events({ detail: d, tab }: { detail: Detail; tab: Exclude<Tab, "Changes"> }) {
+function Events({
+  detail: d,
+  tab,
+  actions,
+}: {
+  detail: Detail;
+  tab: Exclude<Tab, "Changes">;
+  actions: ThreadActions;
+}) {
   const checks = d.checks?.nodes ?? [];
   const collection = {
     Reviews: d.reviews,
@@ -161,22 +282,7 @@ function Events({ detail: d, tab }: { detail: Detail; tab: Exclude<Tab, "Changes
           </div>
         ))}
       {threads.map((thread, i) => (
-        <div key={i} className="list-row">
-          <div className="row-main">
-            <div className="row-title-line">
-              {thread.path}
-              {thread.line && " L" + thread.line} · {thread.isResolved ? "Resolved" : "Unresolved"}
-            </div>
-            {thread.comments.totalCount > thread.comments.nodes.length && (
-              <div className="row-sub">Latest 10 comments</div>
-            )}
-            {thread.comments.nodes.map((comment, j) => (
-              <div className="row-sub" key={j}>
-                @{comment.author?.login ?? "ghost"} · {comment.bodyText}
-              </div>
-            ))}
-          </div>
-        </div>
+        <ReviewThread key={i} thread={thread} {...actions} />
       ))}
       {((collection && collection.totalCount > collection.nodes.length) ||
         (tab === "Reviews" && d.reviewThreads.totalCount > threads.length)) && (
@@ -189,13 +295,13 @@ function Events({ detail: d, tab }: { detail: Detail; tab: Exclude<Tab, "Changes
 export function PullDetail({
   repo,
   pull,
-  add,
+  addToChat,
   open,
   disabled,
 }: {
   repo: string;
   pull: Pull;
-  add: () => void;
+  addToChat: (url: string) => void;
   open: () => void;
   disabled: boolean;
 }) {
@@ -207,14 +313,61 @@ export function PullDetail({
   const [error, setError] = useState("");
   const [fileError, setFileError] = useState("");
   const [loaded, setLoaded] = useState(0);
+  const [reviewRevision, reloadReview] = useState(0);
+  const [reviewSent, setReviewSent] = useState(false);
   const number = pull.number;
+  const head = detail?.headRefOid ?? "";
+  const validHead = /^[0-9a-f]{40}$/.test(head);
+  const changedHead = !!(pull.oid && detail && pull.oid !== head);
+  const unavailable =
+    pull.state !== "OPEN"
+      ? "This pull request is closed."
+      : changedHead
+        ? "Refresh to review the latest revision."
+        : !validHead
+          ? "A full pull request head SHA is required."
+          : "";
+  const draftKey = `${repo.toLowerCase()}#${number}@${pull.oid ?? head}`;
+  const draft = useReviewDraft(draftKey);
+  const pullUrl = `https://github.com/${repo}/pull/${number}`;
+  const actions = { pullUrl, addToChat, disabled };
   const age = elapsed(Date.parse(pull.updatedAt));
+
+  function editReview(next: ReviewDraft) {
+    if (!unavailable && !readReviewDraft(draftKey).sending) updateReviewDraft(draftKey, next);
+  }
+
+  function discardReview() {
+    if (!readReviewDraft(draftKey).sending) updateReviewDraft(draftKey);
+  }
+
+  async function submitReview() {
+    const pending = readReviewDraft(draftKey);
+    const { decision, body, comments, editor, sending } = pending;
+    if (unavailable || editor || sending || pending !== draft) return false;
+    updateReviewDraft(draftKey, { ...pending, sending: true, error: undefined });
+    setReviewSent(false);
+    try {
+      await github.submitPullReview({ repo, number, head, decision, body: body.trim(), comments });
+    } catch (error) {
+      updateReviewDraft(draftKey, { ...pending, sending: false, error: requestError(error) });
+      return false;
+    }
+    updateReviewDraft(draftKey);
+    setReviewSent(true);
+    reloadReview((value) => value + 1);
+    return true;
+  }
+
   useEffect(() => {
     let live = true;
     const timer = window.setTimeout(() => {
       void github.pullDetail({ repo, number }).then(
         (result) => {
-          if (live) setDetail(result);
+          if (live) {
+            setDetail(result);
+            setError("");
+          }
         },
         (error) => {
           if (live) setError(requestError(error));
@@ -225,11 +378,12 @@ export function PullDetail({
       clearTimeout(timer);
       live = false;
     };
-  }, [repo, number, github]);
+  }, [repo, number, github, reviewRevision]);
   useEffect(() => {
+    if (!validHead || changedHead) return;
     let live = true;
     const timer = window.setTimeout(() => {
-      void github.pullFiles({ repo, number, page }).then(
+      void github.pullFiles({ repo, number, page, head }).then(
         (result) => {
           if (!live) return;
           setFiles((old) => [...old, ...result]);
@@ -245,7 +399,7 @@ export function PullDetail({
       clearTimeout(timer);
       live = false;
     };
-  }, [github, repo, number, page]);
+  }, [github, repo, number, page, head, validHead, changedHead]);
   const checks = detail?.checks;
   const counts = {
     Changes: detail?.changedFiles,
@@ -281,11 +435,22 @@ export function PullDetail({
               </span>
             </div>
             <div className="detail-actions">
+              <PullReview
+                repo={repo}
+                number={number}
+                head={head}
+                unavailable={unavailable}
+                ownPull={pull.viewerDidAuthor}
+                draft={draft}
+                edit={editReview}
+                discard={discardReview}
+                submit={submitReview}
+              />
               <button
                 className="btn-primary"
                 disabled={disabled}
                 title="Insert PR link into the current draft"
-                onClick={add}
+                onClick={() => addToChat(pullUrl)}
               >
                 <Plus size={12} />
                 Add to Chat
@@ -334,8 +499,11 @@ export function PullDetail({
             {error}
           </div>
         )}
-        {pull.oid && detail && pull.oid !== detail.headRefOid && (
-          <Note text="The branch changed. Refresh to load the latest revision." />
+        {changedHead && <Note text="The branch changed. Refresh to load the latest revision." />}
+        {reviewSent && (
+          <div className="row-sub" role="status">
+            Review sent to GitHub.
+          </div>
         )}
         {!detail && !error && (
           <div role="status" className="row-sub">
@@ -344,16 +512,29 @@ export function PullDetail({
         )}
         {tab === "Changes" ? (
           <>
-            {files.map((f, i) => (
-              <FileCard key={f.path} file={f} initial={i < 8} />
-            ))}
+            {!changedHead &&
+              files.map((f, i) => (
+                <FileCard
+                  key={f.path}
+                  file={f}
+                  initial={i < 8}
+                  review={{ draft, editable: !unavailable && !draft.sending, edit: editReview }}
+                  threads={
+                    detail?.reviewThreads.nodes.filter(
+                      (thread) => !thread.isOutdated && thread.path === f.path,
+                    ) ?? []
+                  }
+                  actions={actions}
+                />
+              ))}
             {fileError ? (
               <div role="alert" className="row-sub">
                 {fileError}
               </div>
-            ) : loaded < page ? (
+            ) : validHead && !changedHead && loaded < page ? (
               <div className="row-sub">Loading files…</div>
             ) : (
+              !changedHead &&
               detail &&
               detail.changedFiles > files.length &&
               (page < 100 ? (
@@ -366,7 +547,7 @@ export function PullDetail({
             )}
           </>
         ) : (
-          detail && <Events tab={tab} detail={detail} />
+          detail && <Events tab={tab} detail={detail} actions={actions} />
         )}
       </div>
     </section>
