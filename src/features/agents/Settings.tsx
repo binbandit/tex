@@ -14,6 +14,7 @@ import type { Agent, Gateway, Preference } from "@/edges/agents";
 import { agentStore } from "@/features/agents/store";
 import { names } from "@/features/agents/ModelPicker";
 import { gatewayName } from "@/features/agents/GatewayForm";
+import { modelName } from "@/features/agents/modelName";
 import { commands, shortcut } from "@/features/agents/shortcuts";
 import brand from "@/tex.svg";
 
@@ -285,8 +286,17 @@ export function Settings({
                 },
                 ...gateways.flatMap((g) =>
                   g.models
-                    .filter((m) => (m + " " + gatewayName(g)).toLowerCase().includes(modelQuery))
-                    .map((m) => ({ title: m, description: g.url, control: gatewayName(g) })),
+                    .filter((m) =>
+                      [m, modelName(m, g), gatewayName(g)]
+                        .join(" ")
+                        .toLowerCase()
+                        .includes(modelQuery),
+                    )
+                    .map((m) => ({
+                      title: modelName(m, g),
+                      description: g.url,
+                      control: gatewayName(g),
+                    })),
                 ),
               ],
             },

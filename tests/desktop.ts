@@ -153,7 +153,11 @@ try {
                 preferences[String(p.name)] = p.enabled;
                 break;
               case "discover":
-                value = ["@bedrock/team-model", "@azure/team-deployment"];
+                value = [
+                  "@bedrock/team-model",
+                  "@azure/team-deployment",
+                  "@bedrock-au/au.anthropic.claude-opus-5-5-20260101-v1:0",
+                ];
                 break;
               case "configure":
                 gateways.push({ id: "company", models: p.models, portkey: p.portkey, url: p.url });
@@ -244,6 +248,8 @@ try {
   const filter = page.getByLabel("Search models");
   await filter.fill("missing");
   await page.getByText("No models found").waitFor();
+  await filter.fill("opus 5.5");
+  await button("Portkey · AU · Opus 5.5").waitFor();
   await filter.fill("azure");
   assert.equal(await button("Portkey · @bedrock/team-model").count(), 0);
   await button("Portkey · @azure/team-deployment").click();

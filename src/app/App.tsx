@@ -38,6 +38,7 @@ import {
 } from "@/features/agents/WorkspacePanel";
 import { FindBar } from "@/features/agents/FindBar";
 import { RecentChats } from "@/features/agents/RecentChats";
+import { modelName } from "@/features/agents/modelName";
 import { Timeline } from "@/features/agents/Timeline";
 import {
   commandKeys,
@@ -1004,7 +1005,7 @@ export function App({ previewNotice }: { previewNotice?: string }) {
                     ? "Sending to " +
                       gateway.url +
                       " · " +
-                      choice.model +
+                      modelName(choice.model, gateway) +
                       ". Includes this chat and approved tool results."
                     : "Connection unavailable. Choose a configured model in a new chat."}
                 </div>
@@ -1214,6 +1215,7 @@ export function App({ previewNotice }: { previewNotice?: string }) {
         <WorkspacePanel
           dismissFind={find === "changes" ? () => setFind(undefined) : undefined}
           task={task}
+          gateway={gateway}
           branch={head}
           tab={tool}
           open={openTool}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Globe, Laptop, Network, Plus, ShieldCheck, X } from "lucide-react";
 import { names, type Choice } from "@/features/agents/ModelPicker";
 import { gatewayName } from "@/features/agents/GatewayForm";
+import { modelName } from "@/features/agents/modelName";
 import type { Snapshot, Subagent, Plugin } from "@/edges/agents";
 import "@/app/team.css";
 
@@ -64,7 +65,7 @@ export default function Subagents({
   }
   function label(route: Choice) {
     const gateway = gateways.find((g) => g.id === route.gateway);
-    return [gateway ? gatewayName(gateway) : names[route.agent], route.model]
+    return [gateway ? gatewayName(gateway) : names[route.agent], modelName(route.model, gateway)]
       .filter(Boolean)
       .join(" · ");
   }
