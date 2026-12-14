@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { Gateway, InboxPreview, Task } from "@/edges/agents";
 import { gatewayName } from "@/features/agents/GatewayForm";
+import { modelName } from "@/features/agents/modelName";
 import { groups, states, type Group, type InboxItem } from "@/features/agents/inboxItems";
 import { names } from "@/features/agents/ModelPicker";
 import { basename } from "@/features/agents/Sidebar";
@@ -33,7 +34,7 @@ interface Props {
 
 function agentLabel(task: Task, gateway?: Gateway) {
   if (task.agent !== "gateway") return names[task.agent];
-  return (gateway ? gatewayName(gateway) : "Disconnected") + " · " + task.model;
+  return (gateway ? gatewayName(gateway) : "Disconnected") + " · " + modelName(task.model, gateway);
 }
 
 function Request({

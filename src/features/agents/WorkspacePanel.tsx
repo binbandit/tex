@@ -1,12 +1,13 @@
 import { useState, useSyncExternalStore, type ComponentProps } from "react";
 import { File, Info, Maximize2, Minimize2, PanelRight, Plus, Diff, Search } from "lucide-react";
-import type { Task } from "@/edges/agents";
+import type { Gateway, Task } from "@/edges/agents";
 import { basename } from "@/features/agents/Sidebar";
 import { FindBar } from "@/features/agents/FindBar";
 import { Changes, Counts } from "@/features/agents/Changes";
 import { FileBrowser, type FileContext } from "@/features/agents/ProjectFiles";
 import { menuEvents, clearPointed } from "@/features/agents/menu";
 import { names } from "@/features/agents/ModelPicker";
+import { modelName } from "@/features/agents/modelName";
 
 const tools = [
   { label: "Changes", icon: Diff },
@@ -23,6 +24,7 @@ type Props = Review &
     open: (tab: ToolTab) => void;
     close: () => void;
     task?: Task;
+    gateway?: Gateway;
     branch: string | null;
   };
 
@@ -87,6 +89,7 @@ export function WorkspacePanel({
   open,
   close,
   task,
+  gateway,
   branch,
   changes,
   busy,
@@ -215,7 +218,7 @@ export function WorkspacePanel({
             Project: task.root,
             Branch: branch,
             Agent: names[task.agent],
-            Model: task.model || "CLI default",
+            Model: modelName(task.model, gateway) || "CLI default",
             Status: task.status,
             "Input tokens": task.inputTokens.toLocaleString(),
             "Output tokens": task.outputTokens.toLocaleString(),

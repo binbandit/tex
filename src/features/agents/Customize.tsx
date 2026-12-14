@@ -17,6 +17,7 @@ import {
 import { agentStore } from "@/features/agents/store";
 import { names } from "@/features/agents/ModelPicker";
 import { gatewayName } from "@/features/agents/GatewayForm";
+import { modelName } from "@/features/agents/modelName";
 import { basename, type Panel } from "@/features/agents/Sidebar";
 import { useProjectFiles, type FileContext } from "@/features/agents/ProjectFiles";
 
@@ -72,7 +73,7 @@ export function Customize({
     for (const g of gateways)
       for (const model of g.models)
         resources.push({
-          name: model,
+          name: modelName(model, g),
           detail: gatewayName(g) + " · " + g.url,
           icon: Box,
           action: "Manage",

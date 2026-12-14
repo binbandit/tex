@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide-react";
 import type { Agent, Gateway, Snapshot } from "@/edges/agents";
 import { menuEvents } from "@/features/agents/menu";
 import { gatewayName } from "@/features/agents/GatewayForm";
+import { modelName } from "@/features/agents/modelName";
 
 export const names = {
   codex: "Codex",
@@ -49,13 +50,13 @@ export function ModelPicker({
     .map((g) => ({
       gateway: g,
       models: g.models.filter((model) =>
-        (gatewayName(g) + " " + model).toLowerCase().includes(query),
+        [gatewayName(g), model, modelName(model, g)].join(" ").toLowerCase().includes(query),
       ),
     }))
     .filter((g) => g.models.length);
   const label =
     (gateway ? gatewayName(gateway) : names[choice.agent]) +
-    (choice.model ? " · " + choice.model : "");
+    (choice.model ? " · " + modelName(choice.model, gateway) : "");
   return (
     <div className="menu">
       <button
@@ -119,7 +120,7 @@ export function ModelPicker({
                         }
                         onClick={() => pick("gateway", g, m)}
                       >
-                        {gatewayName(g)} · {m}
+                        {gatewayName(g)} · {modelName(m, g)}
                       </button>
                     ))}
                   </div>
